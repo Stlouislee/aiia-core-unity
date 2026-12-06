@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 
 namespace LiveLink.Tools
@@ -55,6 +58,69 @@ namespace LiveLink.Tools
         public bool Required { get; set; }
     }
 
+    /// <summary>
+    /// Shared rules for deriving MCP tool parameter metadata from reflection.
+    /// </summary>
+    /// <remarks>
+    /// All three discovery paths (attribute scanning in <c>LiveLinkToolRegistry</c>, the
+    /// build-time cache builder and the manifest resolver) must agree on these rules,
+    /// otherwise the same method produces a different JSON schema depending on how it
+    /// was discovered.
+    /// </remarks>
+    public static class LiveLinkToolParameterRules
+    {
+        /// <summary>
+        /// Determines whether a tool parameter must be present in the MCP arguments object
+        /// when <see cref="LiveLinkToolParameterAttribute.Required"/> is not set explicitly.
+        /// </summary>
+        /// <param name="hasDefaultValue">Whether the C# parameter declares a default value.</param>
+        /// <param name="parameterType">The C# parameter type.</param>
+        /// <returns><c>true</c> when the parameter must be supplied by the caller.</returns>
+        /// <remarks>
+        /// A parameter is required unless it declares a default value or is an explicitly
+        /// nullable value type (<c>T?</c>). Reference types — including <see cref="string"/>,
+        /// arrays and collections — are therefore required by default. Before 1.4.0 they were
+        /// treated as optional and silently bound to <c>null</c>, which surfaced inside the
+        /// tool as a <see cref="NullReferenceException"/> instead of as an argument error the
+        /// model could correct. Declare a default value (for example <c>string name = null</c>)
+        /// to make a reference-typed parameter optional.
+        /// </remarks>
+        public static bool IsRequiredByConvention(bool hasDefaultValue, Type parameterType)
+        {
+            if (hasDefaultValue)
+            {
+                return false;
+            }
+
+            if (parameterType == null)
+            {
+                return false;
+            }
+
+            return Nullable.GetUnderlyingType(parameterType) == null;
+        }
+
+        /// <summary>
+        /// Resolves the required flag for a parameter, honouring an explicit
+        /// <see cref="LiveLinkToolParameterAttribute.Required"/> before falling back to
+        /// <see cref="IsRequiredByConvention(bool, Type)"/>.
+        /// </summary>
+        public static bool ResolveRequired(ParameterInfo parameter, bool explicitlyRequired)
+        {
+            if (explicitlyRequired)
+            {
+                return true;
+            }
+
+            if (parameter == null)
+            {
+                return false;
+            }
+
+            return IsRequiredByConvention(parameter.HasDefaultValue, parameter.ParameterType);
+        }
+    }
+
     public sealed class LiveLinkToolParameterDescriptor
     {
         public string Name;
@@ -81,6 +147,13 @@ namespace LiveLink.Tools
         public object TargetInstance;
         public List<LiveLinkToolParameterDescriptor> Parameters = new List<LiveLinkToolParameterDescriptor>();
         public JObject InputSchema;
+
+        /// <summary>
+        /// Optional build-time generated invocation path. When set, the invoker passes the
+        /// original JSON arguments and cancellation token to this delegate instead of using
+        /// reflection to bind parameters and invoke <see cref="Method"/>.
+        /// </summary>
+        public Func<JObject, CancellationToken, Task<object>> DirectInvoker;
     }
 
     public sealed class LiveLinkToolExposurePolicy

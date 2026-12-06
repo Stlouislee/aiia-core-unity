@@ -16,10 +16,28 @@ using UnityEngine;
 
 namespace LiveLink.Agent.A2A
 {
+    public sealed class A2AVersionNotSupportedException : InvalidOperationException
+    {
+        public string Version { get; }
+
+        internal A2AVersionNotSupportedException(string version)
+            : base("A2A protocol version '" + (string.IsNullOrWhiteSpace(version) ? "0.3" : version)
+                + "' is not supported; this client requires A2A " + A2AProtocol.Version + ".")
+        {
+            Version = version;
+        }
+    }
+
+    public sealed class A2AInvalidAgentResponseException : InvalidOperationException
+    {
+        internal A2AInvalidAgentResponseException(string message) : base(message) { }
+        internal A2AInvalidAgentResponseException(string message, Exception inner) : base(message, inner) { }
+    }
+
     /// <summary>
     /// Lightweight A2A protocol client for Unity (IL2CPP-compatible).
     /// Uses raw HttpClient — no external NuGet dependencies beyond System.Text.Json.
-    /// Implements the A2A v1.0 HTTP+JSON binding.
+    /// Implements the A2A v1.0 JSON-RPC binding over HTTP.
     /// </summary>
     public class A2AClient : IDisposable
     {
@@ -119,10 +137,16 @@ namespace LiveLink.Agent.A2A
                         }
                     }
 
+                    client.DefaultRequestHeaders.Remove(A2AProtocol.VersionHeader);
+                    client.DefaultRequestHeaders.TryAddWithoutValidation(
+                        A2AProtocol.VersionHeader, A2AProtocol.Version);
+
                     Log("Fetching agent card from {0}", cardUri);
 
                     HttpResponseMessage response = await client.GetAsync(cardUri).ConfigureAwait(false);
                     response.EnsureSuccessStatusCode();
+                ValidateCompatibleVersion(response);
+                    ValidateCompatibleVersion(response);
 
                     string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                     A2AAgentCard card = JsonSerializer.Deserialize<A2AAgentCard>(json, s_jsonOptions);
@@ -158,7 +182,8 @@ namespace LiveLink.Agent.A2A
             {
                 Method = "SendMessage",
                 Id = Guid.NewGuid().ToString("N"),
-                Params = new MessageSendParams { Message = message }
+                Params = new MessageSendParams { Message = message },
+                ContextId = message?.ContextId
             };
 
             string json = JsonSerializer.Serialize(rpcRequest, s_jsonOptions);
@@ -171,6 +196,7 @@ namespace LiveLink.Agent.A2A
                 HttpResponseMessage response = await _httpClient
                     .SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
+                ValidateCompatibleVersion(response);
 
                 string responseJson = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                 JsonRpcResponse rpcResponse = JsonSerializer
@@ -192,7 +218,7 @@ namespace LiveLink.Agent.A2A
         }
 
         /// <summary>
-        /// Get the current state of a task using JSON-RPC 2.0 "tasks/get" method.
+        /// Get the current state of a task using JSON-RPC 2.0 "GetTask" method.
         /// Returns the task with its status, artifacts, and optionally conversation history.
         /// Ref: A2A spec section 7.1
         /// </summary>
@@ -204,7 +230,7 @@ namespace LiveLink.Agent.A2A
 
             var rpcRequest = new JsonRpcRequest
             {
-                Method = "tasks/get",
+                Method = "GetTask",
                 Id = Guid.NewGuid().ToString("N"),
                 Params = request
             };
@@ -219,6 +245,7 @@ namespace LiveLink.Agent.A2A
                 HttpResponseMessage response = await _httpClient
                     .SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
+                ValidateCompatibleVersion(response);
 
                 string responseJson = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                 JsonRpcResponse rpcResponse = JsonSerializer
@@ -240,7 +267,7 @@ namespace LiveLink.Agent.A2A
         }
 
         /// <summary>
-        /// Cancel a running task using JSON-RPC 2.0 "tasks/cancel" method.
+        /// Cancel a running task using JSON-RPC 2.0 "CancelTask" method.
         /// Returns the task in its final (canceled) state.
         /// Ref: A2A spec section 7.2
         /// </summary>
@@ -252,7 +279,7 @@ namespace LiveLink.Agent.A2A
 
             var rpcRequest = new JsonRpcRequest
             {
-                Method = "tasks/cancel",
+                Method = "CancelTask",
                 Id = Guid.NewGuid().ToString("N"),
                 Params = request
             };
@@ -267,6 +294,7 @@ namespace LiveLink.Agent.A2A
                 HttpResponseMessage response = await _httpClient
                     .SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
+                ValidateCompatibleVersion(response);
 
                 string responseJson = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                 JsonRpcResponse rpcResponse = JsonSerializer
@@ -303,7 +331,8 @@ namespace LiveLink.Agent.A2A
             {
                 Method = "SendStreamingMessage",
                 Id = Guid.NewGuid().ToString("N"),
-                Params = new MessageStreamParams { Message = message }
+                Params = new MessageStreamParams { Message = message },
+                ContextId = message?.ContextId
             };
 
             string json = JsonSerializer.Serialize(rpcRequest, s_jsonOptions);
@@ -311,6 +340,7 @@ namespace LiveLink.Agent.A2A
             Log("Sending streaming message to {0} ({1})", _endpoint, message.MessageId);
 
             var events = new List<A2AStreamResponse>();
+            var streamShape = new StreamShape();
             int attempt = 0;
 
             while (attempt <= MaxReconnectAttempts && !cancellationToken.IsCancellationRequested)
@@ -318,11 +348,11 @@ namespace LiveLink.Agent.A2A
                 try
                 {
                     bool connected = await ConnectAndReadStreamAsync(
-                        json, events, onStreamEvent, cancellationToken).ConfigureAwait(false);
+                        json, events, streamShape, onStreamEvent, cancellationToken).ConfigureAwait(false);
 
                     if (connected)
                     {
-                        // Stream completed normally (server sent complete event or closed).
+                                // Stream completed normally (server sent complete event or closed).
                         return events;
                     }
 
@@ -340,6 +370,14 @@ namespace LiveLink.Agent.A2A
                 catch (OperationCanceledException)
                 {
                     // User cancelled — propagate immediately.
+                    throw;
+                }
+                catch (A2AVersionNotSupportedException)
+                {
+                    throw;
+                }
+                catch (A2AInvalidAgentResponseException)
+                {
                     throw;
                 }
                 catch (Exception ex)
@@ -387,6 +425,7 @@ namespace LiveLink.Agent.A2A
         private async Task<bool> ConnectAndReadStreamAsync(
             string requestJson,
             List<A2AStreamResponse> events,
+            StreamShape streamShape,
             Action<A2AStreamResponse> onStreamEvent,
             CancellationToken cancellationToken)
         {
@@ -400,6 +439,7 @@ namespace LiveLink.Agent.A2A
                     .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                     .ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
+                ValidateCompatibleVersion(response);
 
                 using (Stream stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
                 using (var reader = new StreamReader(stream))
@@ -442,7 +482,7 @@ namespace LiveLink.Agent.A2A
                             {
                                 // Blank line = end of SSE event. Join multi-line data with \n.
                                 string data = string.Join("\n", dataLines);
-                                bool isComplete = ProcessSseEvent(eventType, data, events, onStreamEvent);
+                                bool isComplete = ProcessSseEvent(eventType, data, events, streamShape, onStreamEvent);
                                 eventType = null;
                                 dataLines.Clear();
 
@@ -458,7 +498,7 @@ namespace LiveLink.Agent.A2A
                     if (dataLines.Count > 0)
                     {
                         string data = string.Join("\n", dataLines);
-                        ProcessSseEvent(eventType, data, events, onStreamEvent);
+                        ProcessSseEvent(eventType, data, events, streamShape, onStreamEvent);
                     }
                 }
             }
@@ -471,9 +511,12 @@ namespace LiveLink.Agent.A2A
         {
             var request = new HttpRequestMessage(HttpMethod.Post, _endpoint);
             request.Content = content;
+            request.Headers.TryAddWithoutValidation(A2AProtocol.VersionHeader, A2AProtocol.Version);
 
             foreach (KeyValuePair<string, string> header in _headers)
             {
+                if (string.Equals(header.Key, A2AProtocol.VersionHeader, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 request.Headers.TryAddWithoutValidation(header.Key, header.Value);
             }
 
@@ -488,56 +531,142 @@ namespace LiveLink.Agent.A2A
             string eventType,
             string data,
             List<A2AStreamResponse> events,
+            StreamShape streamShape,
             Action<A2AStreamResponse> onStreamEvent)
         {
             if (string.IsNullOrEmpty(data)) return false;
 
+            JsonRpcResponse rpcResponse;
+            A2AStreamResponse streamResp;
             try
             {
-                // All events (including "complete") are now JSON-RPC 2.0 responses
-                // wrapping a StreamResponse in the result field.
-                JsonRpcResponse rpcResponse = JsonSerializer
-                    .Deserialize<JsonRpcResponse>(data, s_jsonOptions);
-
-                if (rpcResponse?.Result.HasValue == true)
-                {
-                    A2AStreamResponse streamResp = rpcResponse.Result.Value
-                        .Deserialize<A2AStreamResponse>(s_jsonOptions);
-                    if (streamResp != null)
-                    {
-                        events.Add(streamResp);
-                        onStreamEvent?.Invoke(streamResp);
-
-                        // Check if this is a terminal status update
-                        if (streamResp.StatusUpdate?.Status?.State == A2ATaskState.Completed
-                            || streamResp.StatusUpdate?.Status?.State == A2ATaskState.Failed
-                            || streamResp.StatusUpdate?.Status?.State == A2ATaskState.Canceled
-                            || streamResp.StatusUpdate?.Status?.State == A2ATaskState.Rejected)
-                        {
-                            Log("Streaming terminal state: {0}", streamResp.StatusUpdate.Status.State);
-                            return true;
-                        }
-                    }
-                }
-                else if (rpcResponse?.Error != null)
+                rpcResponse = JsonSerializer.Deserialize<JsonRpcResponse>(data, s_jsonOptions);
+                if (rpcResponse?.Error != null)
                 {
                     LogError("Streaming JSON-RPC error {0}: {1}",
                         rpcResponse.Error.Code, rpcResponse.Error.Message);
+                    return false;
                 }
 
-                // Legacy: handle "complete" event type for backward compatibility
-                if (string.Equals(eventType, "complete", StringComparison.OrdinalIgnoreCase))
+                if (rpcResponse?.Result.HasValue != true)
+                    throw new A2AInvalidAgentResponseException("Stream response is missing its result.");
+
+                streamResp = rpcResponse.Result.Value.Deserialize<A2AStreamResponse>(s_jsonOptions);
+            }
+            catch (A2AInvalidAgentResponseException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is JsonException || ex is InvalidOperationException)
+            {
+                throw new A2AInvalidAgentResponseException("Malformed A2A stream response.", ex);
+            }
+
+            if (streamResp == null)
+                throw new A2AInvalidAgentResponseException("Stream response result cannot be null.");
+
+            int kinds = (streamResp.Message != null ? 1 : 0)
+                + (streamResp.Task != null ? 1 : 0)
+                + (streamResp.StatusUpdate != null ? 1 : 0)
+                + (streamResp.ArtifactUpdate != null ? 1 : 0);
+            if (kinds != 1)
+                throw new A2AInvalidAgentResponseException(
+                    "StreamResponse must contain exactly one of task, message, statusUpdate or artifactUpdate.");
+
+            if (!streamShape.HasInitialResponse)
+            {
+                if (streamResp.Message == null && streamResp.Task == null)
+                    throw new A2AInvalidAgentResponseException(
+                        "A stream must begin with either a Task or a direct Message.");
+
+                streamShape.HasInitialResponse = true;
+                streamShape.IsMessageOnly = streamResp.Message != null;
+            }
+            else if (streamShape.IsMessageOnly || streamResp.Message != null || streamResp.Task != null)
+            {
+                throw new A2AInvalidAgentResponseException(
+                    streamShape.IsMessageOnly
+                        ? "A message-only stream must contain exactly one Message."
+                        : "A task lifecycle stream cannot contain another initial Task or a direct Message.");
+            }
+
+            events.Add(streamResp);
+            onStreamEvent?.Invoke(streamResp);
+
+            if (streamShape.IsMessageOnly)
+                return true;
+
+            if (streamShape.HasInitialResponse && streamResp.Task != null
+                && IsTerminal(streamResp.Task.Status?.State ?? A2ATaskState.Unspecified))
+                return true;
+
+            if (streamResp.StatusUpdate != null)
+            {
+                A2ATaskState state = streamResp.StatusUpdate.Status?.State ?? A2ATaskState.Unspecified;
+                if (IsTerminal(state))
                 {
-                    Log("Streaming complete (legacy event)");
+                    Log("Streaming terminal state: {0}", state);
                     return true;
                 }
             }
-            catch (Exception ex)
+
+            // An SSE event name is transport metadata, not a substitute for the result's structure.
+            return false;
+        }
+
+        private static bool IsTerminal(A2ATaskState state)
+        {
+            return state == A2ATaskState.Completed
+                || state == A2ATaskState.Failed
+                || state == A2ATaskState.Canceled
+                || state == A2ATaskState.Rejected;
+        }
+
+        private sealed class StreamShape
+        {
+            public bool HasInitialResponse;
+            public bool IsMessageOnly;
+        }
+
+        internal static Uri SelectJsonRpcEndpoint(Uri configuredEndpoint, A2AAgentCard card)
+        {
+            if (card?.SupportedInterfaces == null || card.SupportedInterfaces.Count == 0)
+                return configuredEndpoint;
+
+            for (int i = 0; i < card.SupportedInterfaces.Count; i++)
             {
-                LogWarning("Failed to parse SSE event: {0}", ex.Message);
+                A2AInterface iface = card.SupportedInterfaces[i];
+                if (iface == null
+                    || !string.Equals(iface.ProtocolBinding, A2AProtocol.JsonRpcProtocolBinding,
+                        StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (!A2AProtocol.IsVersionCompatible(iface.ProtocolVersion))
+                    throw new A2AVersionNotSupportedException(iface.ProtocolVersion);
+                if (string.IsNullOrWhiteSpace(iface.Url) || !Uri.TryCreate(iface.Url, UriKind.Absolute, out Uri endpoint))
+                    throw new InvalidOperationException("The Agent Card JSONRPC interface has no valid absolute URL.");
+                return endpoint;
             }
 
-            return false;
+            throw new NotSupportedException("The Agent Card does not advertise a JSONRPC interface.");
+        }
+
+        private static void ValidateCompatibleVersion(HttpResponseMessage response)
+        {
+            IEnumerable<string> values;
+            if (!response.Headers.TryGetValues(A2AProtocol.VersionHeader, out values))
+                throw new A2AVersionNotSupportedException(null);
+
+            string version = null;
+            foreach (string candidate in values)
+            {
+                if (version != null)
+                    throw new A2AVersionNotSupportedException(string.Join(",", values));
+                version = candidate;
+            }
+
+            if (!A2AProtocol.IsVersionCompatible(version))
+                throw new A2AVersionNotSupportedException(version);
         }
 
         private void ThrowIfDisposed()

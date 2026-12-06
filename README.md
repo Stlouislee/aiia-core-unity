@@ -1,1021 +1,395 @@
 # Aroaro LiveLink for Unity
 
-LiveLink is a dedicated Unity package designed to bring advanced, extensible AI capabilities into your game scenes. Built upon the robust foundation of the Microsoft Agent Framework, LiveLink acts as both a runtime environment for AI entities and a direct communications bridge to the Unity engine's internal data.
+LiveLink is a **capability-driven AI runtime for Unity**. It exposes scene, asset and application operations as portable capabilities, then lets an embedded agent, MCP clients, A2A peers and WebSocket clients reach those capabilities through one authorization and execution path.
 
-## Features
+Version **2.0.0** keeps the existing Unity components, tool IDs and wire formats while moving execution behind `AIIA.Core.Capabilities`. The old localhost MCP hop is no longer required for the embedded agent: the default `InProcess` transport calls the capability runtime directly.
 
-- 🔌 **Drop-and-Play**: Add a `LiveLinkManager` component to your scene
-- 🎯 **Configurable Scope**: Sync the entire hierarchy or just a specific branch
-- 📡 **Bidirectional Communication**: Read scene state and send commands from external apps
-- ⚡ **Delta Sync**: Efficient updates that only transmit changed objects
-- 🔧 **Prefab Spawning**: Spawn registered prefabs from external commands
-- 🖥️ **Custom Editor**: Easy-to-use inspector with status display and controls
-- 🤝 **MCP Support**: JSON-RPC endpoint exposing scene resources and Unity tools
-- 🤖 **A2A Protocol**: Agent-to-Agent communication via [A2A v1.0](https://a2a-protocol.org) — delegate tasks to remote agents and expose your Unity agent as a discoverable A2A endpoint
-- 💬 **Play Mode Chat Window**: Interactive editor window for testing the embedded agent with streaming responses, tool call visualization, and token usage tracking
-- 📊 **Structured Agent Responses**: `RunAsync` returns `AgentResponse` with full execution trace (messages, tool calls, tool results, usage, finish reason), aligned with Microsoft Agent Framework
+> **Status:** the package targets Unity **6000.2.14f1**. The portable .NET suites, Unity import/compile, the official Unity EditMode suite (31/31), a Windows Mono Player smoke and a local WebGL IL2CPP browser smoke have passed. Android/Quest/iOS/visionOS builds, Windows IL2CPP, deployed Gateway topologies and production soak are **not** validated. See [Validation](Documentation~/validation.md) for the evidence and open gates.
 
-## Understanding LiveLink in Unity App
+> **Upgrading from 1.x?** External mutation and external side effects now require explicit host opt-in; the embedded agent defaults to `InProcess`; native MCP is loopback-only; non-loopback WebSocket hosting requires a bearer validator; and scene clients should store the incarnation ID and revision. See the [migration guide](Documentation~/capability-runtime.md#7-20-migration).
 
-Here is a breakdown of the core components and capabilities as illustrated in the architecture diagram below:
+## Why LiveLink
 
-**Agent Runtime Environment:** LiveLink provides a specialized runtime (managed by the Microsoft Agent Framework) within the Unity Scene. This environment hosts multiple AI agents, supporting multi-agent collaboration or individual specialization. Examples include:
-
-- **Chat/QA Agents:** For interactive dialogue and querying.
-- **Workflow Agents:** For managing multi-step tasks or scene processes.
-- **Extensible Agents:** A modular system allows you to build custom agents tailored to specific game logic or even interface with External Tools/Editor Extensions for configuration and direct control.
-
-**LiveLink MCP Server (Scene-Related APIs):** This is the heart of the package's integration with Unity. The MCP (Model Context Protocol) Server serves as a single interface for agents to interact with the scene. It provides distinct APIs that agents can call to:
-
-- **List and Query Scene Objects:** Retrieve the current state of GameObjects.
-- **Manipulate Properties:** Change GameObject states (position, rotation, etc.) or execute component methods.
-- **Broadcast Events and Bridge Methods:** Connect AI-driven decisions to native Unity events or trigger game functions.
-
-**External Integration & High-Speed Links:** LiveLink is designed for flexibility. It can operate locally within the Unity Scene or interface with an External AI Core (off-device) over high-speed data links for complex reasoning or data access. This allows external, powerful models to control the internal Unity scene seamlessly through the MCP Server interface.
-
-### Architecture Diagram
-
-```mermaid
-flowchart LR
-    %% External Entities
-    subgraph External [External Environment]
-        direction TB
-        ExtAgent[External AI Agent]
-        ExtTool[External Tool]
-    end
-
-    %% Unity Environment
-    subgraph UnityScene [Unity Scene]
-        direction LR
-
-        subgraph LiveLink [LiveLink Package]
-            direction TB
-            
-            subgraph MCPServer [LiveLink MCP Server]
-                SceneRelated[Scene Related APIs]
-            end
-            
-            subgraph AgentRuntime [Agent Runtime]
-                direction TB
-                Agent1[Agent 1 <br> e.g., Chat/QA]
-                Agent2[Agent 2 <br> e.g., Workflow]
-                Agent3[Agent n]
-            end
-            
-            AgentRuntime -->|Calls / Queries| SceneRelated
-        end
-
-        subgraph SceneData [Scene Elements]
-            direction TB
-            GameObjects[GameObjects]
-            Datacore[e.g., Datacore]
-        end
-
-        %% Internal Scene Connections
-        SceneRelated -->|Reads / Manipulates| GameObjects
-        SceneRelated -->|Bridges to| Datacore
-    end
-
-    %% Cross-boundary connections
-    ExtAgent -->|Connects to| SceneRelated
-    ExtTool <-->|Call/Queries| Agent2
-    
-    %% Styling and Themes
-    classDef runtime fill:#fff3e0,stroke:#ff9800,stroke-width:2px,color:#000;
-    classDef mcp fill:#fce4ec,stroke:#e91e63,stroke-width:2px,color:#000;
-    classDef livelink fill:#f5f5f5,stroke:#333,stroke-width:2px,stroke-dasharray: 5 5,color:#000;
-    classDef unity fill:#e0f7fa,stroke:#00bcd4,stroke-width:2px,color:#000;
-    classDef external fill:#ede7f6,stroke:#673ab7,stroke-width:2px,color:#000;
-    classDef elements fill:#e8f5e9,stroke:#4caf50,stroke-width:2px,color:#000;
-    
-    class AgentRuntime runtime;
-    class MCPServer mcp;
-    class LiveLink livelink;
-    class UnityScene unity;
-    class External external;
-    class SceneData elements;
-```
-
-## Additional Documentation
-
-- [Embedded Agent Framework MVP](Documentation~/Embedded-Agent-Framework-MVP.md) - architecture for embedding Microsoft Agent Framework in the Unity app, using LiveLink MCP as the default first-party capability server and allowing users to attach additional downstream MCP servers for the embedded agent.
-- [External Tool Bridge Guide](Documentation~/External-Tool-Bridge-Guide.md) - how third-party developers expose tools with zero source-code intrusion via manifest mapping.
-
-## Embedded Agent Runtime
-
-The package now includes an embedded Microsoft Agent Framework runtime for single-app Unity deployments.
-
-- Add an `EmbeddedAgentRuntime` component when you want in-app QA and tool calling.
-- Create an `AgentRuntimeConfig` asset to configure the model, the default local LiveLink MCP connection, and any optional downstream MCP servers.
-- Use `LiveLink > Create Agent Runtime Config` to create the config asset from the Unity menu.
-- LiveLink MCP remains the default first-party server for the embedded agent.
-- Downstream MCP servers are configured for the agent only and are not bridged back through LiveLink MCP.
-- Stdio-based downstream MCP servers are intended for the Unity Editor and standalone desktop players.
-
-## A2A (Agent-to-Agent) Protocol
-
-LiveLink supports the [A2A v1.0 protocol](https://a2a-protocol.org) for agent-to-agent communication, backed by Google, Microsoft, AWS, IBM, and SAP under the Linux Foundation.
-
-### A2A Client — Delegate to Remote Agents
-
-Configure remote A2A agents in the `AgentRuntimeConfig` Inspector to let your embedded agent delegate tasks to external peers (OpenClaw, Hermes, etc.):
-
-```
-Remote A2A Agents:
-  - Display Name: OpenClaw
-    Endpoint: https://your-openclaw-host
-    Use Agent Card Discovery: true
-    Headers:
-      - Name: Authorization
-        Value: Bearer <token>
-```
-
-Each remote agent is wrapped as a callable tool (e.g., `ask_openclaw`) available to the embedded agent.
-
-### A2A Host — Expose Your Unity Agent
-
-Enable A2A hosting in `AgentRuntimeConfig` to make your Unity agent discoverable by external A2A clients:
-
-```
-A2A Hosting:
-  Enabled: true
-  Port: 8082
-  Agent Name: My Unity Agent
-  Auth Token: <optional bearer token>
-```
-
-External clients can then:
-1. Discover your agent via `GET /.well-known/agent-card.json`
-2. Send messages via `POST /a2a`
-3. Health-check via `GET /health`
-
-### Platform Notes
-
-- **Android / Meta Quest**: IL2CPP-compatible. Uses thread-safe logging, `link.xml` for stripping protection, and automatic SSE reconnection for WiFi/Doze resilience.
-- **Self-signed certificates**: Enable `AcceptSelfSignedCertificates` per remote agent config for local dev or enterprise CAs.
-
-## Dynamic Tool Bridge (Annotation Based)
-
-LiveLink MCP now supports dynamic tool discovery from annotated C# methods, so Unity app code (including third-party code) can be exposed as MCP tools without editing `MCPToolHandler` switch tables.
-
-### How Discovery Works
-
-- Mark static methods with `LiveLinkToolAttribute`.
-- Optional `LiveLinkToolParameterAttribute` can override argument names and descriptions.
-- LiveLink scans runtime assemblies and registers discovered tools.
-- `tools/list` and `tools/call` route through dynamic registry first, then fallback to legacy built-ins.
-
-### Build-Time Discovery Cache
-
-To avoid startup freezes caused by runtime reflection scanning, LiveLink supports a pre-computed tool cache:
-
-- Generate cache from Unity menu: `LiveLink > Rebuild Tool Cache`.
-- Assign the generated `LiveLinkToolCache` asset in `LiveLinkManager > Dynamic MCP Tools > Tool Cache Asset`.
-- At runtime, LiveLink uses cache first and falls back to reflection only when cache is missing or stale.
-- Runtime registration mode remains dynamic and is still discovered at runtime.
-
-### Zero-Intrusion Manifest Mode
-
-If a third-party package should not depend on `LiveLink.Tools`, use manifest mapping:
-
-- Create one or more `LiveLinkToolManifest` assets.
-- For each entry, provide `Assembly Name`, `Type Name`, and static `Method Name`.
-- Add those assets to `LiveLinkManager > Dynamic MCP Tools > Tool Manifest Assets`.
-- LiveLink resolves and exposes methods as MCP tools without changing third-party source code.
-
-In `LiveLinkManager` inspector, you can now:
-
-- create a new manifest asset directly (`Create Manifest`)
-- ping/select the first configured manifest (`Ping First Manifest`)
-- manage manifest list and exposure policies in one place
-
-Manifest mode and attribute mode can be used together.
-
-### Example
-
-```csharp
-using LiveLink.Tools;
-
-public static class MyGameplayTools
-{
-  [LiveLinkTool(
-    "my_gameplay_ping",
-    Description = "Simple diagnostics tool",
-    Visibility = LiveLinkToolVisibility.Both,
-    RequiresMainThread = false,
-    IsMutation = false,
-    Category = "utility",
-    Tags = new[] { "diagnostic" })]
-  public static object Ping([LiveLinkToolParameter("text", Required = true)] string text)
-  {
-    return new { echoed = text };
-  }
-}
-```
-
-### Exposure Policy
-
-Use `LiveLinkManager > Dynamic MCP Tools` to configure:
-
-- discovery assembly allow-list
-- separate exposure toggles for embedded agent and external MCP clients
-- separate mutation-tool toggles for embedded agent and external MCP clients
-- allow/deny lists for agent and external clients
-- optional category/tag filters
-
-The embedded agent local MCP client now sends `X-LiveLink-Consumer: embedded-agent`, allowing server-side policy to distinguish embedded-agent calls from external calls.
-
-## Installation
-
-### Via Unity Package Manager (Git URL)
-
-1. Open Unity and go to **Window > Package Manager**
-2. Click the **+** button in the top-left corner
-3. Select **Add package from git URL...**
-4. Enter the following URL (including `.git` at the end):
-
-```
-https://github.com/Stlouislee/aiia-core-unity.git
-```
-
-5. Click **Add** and wait for the package to download and import
-
-### Manual Installation
-
-1. Clone or download this repository
-2. Copy the contents into your project's `Packages/com.livelink.core/` folder
-
-The Agent Framework and MCP client dependencies are vendored inside `Runtime/Plugins/AgentFramework` and explicitly referenced by `LiveLink.AgentRuntime`, so the package can be imported without adding NuGet tooling to Unity.
-
-## Quick Start
-
-### 1. Add LiveLink Manager to Your Scene
-
-- Go to **LiveLink > Create Manager** in the Unity menu
-- Or create an empty GameObject and add the `LiveLinkManager` component
-
-### 2. Configure the Manager
-
-| Property | Description |
-|----------|-------------|
-| **Port** | WebSocket server port (default: 8080) |
-| **MCP Port** | MCP HTTP server port (default: 8081) |
-| **Enable MCP Server** | Enable the MCP HTTP server on `/mcp` with legacy `/sse` compatibility |
-| **Auto Start** | Start server automatically on Play |
-| **Enable Dynamic MCP Tools** | Discover and expose tools from annotated methods |
-| **Scope** | `WholeScene` or `TargetObjectOnly` |
-| **Target Root** | Root object when using TargetObjectOnly scope |
-| **Sync Frequency** | Updates per second (0 = manual only) |
-| **Delta Sync** | Only send changed objects |
-| **Spawnable Prefabs** | Prefabs that can be instantiated via commands |
-
-### 3. Enter Play Mode
-
-The server will start automatically (if Auto Start is enabled) and begin accepting WebSocket connections.
-
-### 4. Optional: Add the Embedded Agent
-
-- Create a config asset from `LiveLink > Create Agent Runtime Config`.
-- Add `EmbeddedAgentRuntime` to a GameObject.
-- Assign the config asset and a `LiveLinkManager`.
-- Press Play to let the runtime connect to the local LiveLink MCP server and any enabled downstream MCP servers.
-
-### 5. AgentRuntimeConfig Example
-
-Typical MVP setup:
-
-- `Agent Name`: `LiveLink Agent`
-- `OpenAI Model`: `gpt-4o-mini`
-- `Prefer Environment API Key`: enabled
-- `API Key Environment Variable`: `OPENAI_API_KEY`
-- `System Instructions`: tell the agent to inspect the Unity scene through MCP before answering
-- `Enable Local LiveLink MCP`: enabled
-- `Auto Start Local MCP`: enabled
-- `HTTP Transport Mode`: `StreamableHttp`
-- `Connection Timeout`: `15`
-- `Allow Scene Mutation Tools`: enabled for editing flows, disabled for read-only QA
-- `Enable Persistent Chat History`: enabled when you want durable local conversation memory
-- `Conversation ID`: `default` (or app/user-specific value if you need separate history streams)
-- `Storage Subdirectory`: `LiveLink/AgentHistory`
-- `Max Persisted Messages`: `200`
-- `Max File Size (Bytes)`: `1048576`
-
-Example downstream HTTP MCP server:
-
-- `Display Name`: `Docs MCP`
-- `Enabled`: enabled
-- `Transport Type`: `Http`
-- `Endpoint`: your MCP SSE or streamable HTTP endpoint
-- `HTTP Transport Mode`: `StreamableHttp`
-- `Connection Timeout`: `30`
-- `Headers`: optional auth headers such as `Authorization: Bearer ...`
-
-Example downstream stdio MCP server:
-
-- `Display Name`: `Filesystem MCP`
-- `Enabled`: enabled
-- `Transport Type`: `Stdio`
-- `Command`: the server executable
-- `Arguments`: startup arguments for that MCP server
-- `Working Directory`: optional process working directory
-- `Environment Variables`: optional process environment entries
-
-Field guide:
-
-- `Agent Name` controls the logical name seen by the agent runtime.
-- `OpenAI Model` selects the chat model used for reasoning and tool selection.
-- `Prefer Environment API Key` keeps secrets out of the asset when possible.
-- `Fallback API Key` is only used when the configured environment variable is missing.
-- `Enable Local LiveLink MCP` keeps your first-party Unity MCP surface available to the embedded agent.
-- `HTTP Transport Mode` for the built-in LiveLink MCP should normally stay on `StreamableHttp`; legacy `Sse` is only for backward compatibility.
-- `Allow Scene Mutation Tools` gates write operations such as spawn, transform, delete, rename, reparent, and active-state changes.
-- `Enable Persistent Chat History` stores chat history to local files under `Application.persistentDataPath`.
-- `Conversation ID` selects which persisted history stream is resumed across restarts.
-- `Storage Subdirectory` controls the relative location under `Application.persistentDataPath`.
-- `Max Persisted Messages` caps restored history and trims oldest entries first.
-- `Max File Size (Bytes)` sets a warning threshold to detect oversized history files.
-- `Use Tool Allow List` on an external server lets you expose only selected tools from that server to the agent.
-
-### 6. External UI Event Hooks
-
-`EmbeddedAgentRuntime` now exposes UnityEvents that can be wired directly from custom UI components:
-
-- `OnResponseReceived` (`UnityEvent<string>`) - final text response from the agent.
-- `OnError` (`UnityEvent<string>`) - initialization/request errors.
-- `OnStatusChanged` (`UnityEvent<string>`) - runtime progress such as connecting, running, and ready states.
-- `OnToolCall` (`UnityEvent<string, string>`) - tool invocation notifications (`toolName`, `jsonParameters`).
-
-These events are public on the component and visible in the inspector, so UI prefabs can subscribe without modifying package code.
-
-`AgentRuntimeConfig` already exposes public getters (for example `OpenAIModel`) so UI code can display active runtime settings.
-
-## Communication Protocol
-
-Unity LiveLink provides two transport mechanisms for different use cases:
-
-### Transport Comparison
-
-| Feature | **WebSocket** (Port 8080) | **MCP HTTP** (Port 8081) |
-|---------|--------------------------|--------------------------|
-| **Protocol** | Custom JSON | MCP (Model Context Protocol) |
-| **Primary Endpoint** | `ws://localhost:8080/` | `http://localhost:8081/mcp` |
-| **Session Management** | Implicit (connection-based) | Streamable HTTP by default, legacy session-based SSE supported |
-| **Authentication** | None | Session-based validation |
-| **Bidirectional** | Yes (full duplex) | Request/Response, optional SSE stream |
-| **Auto-reconnect** | Client handles | Client must re-establish session |
-| **Use Case** | Simple scripting, real-time sync | LLM agents, MCP-compatible tools |
-| **Initialization** | Automatic scene dump on connect | Explicit `initialize` handshake |
-
-**Choose WebSocket when:**
-- Building simple automation scripts
-- Need low-latency bidirectional communication
-- Don't require MCP standard compliance
-
-**Choose MCP HTTP when:**
-- Integrating with MCP-compatible LLM clients (Claude Desktop, etc.)
-- Need explicit session lifecycle control
-- Require RESTful request/response pattern
-
----
-
-### WebSocket Transport (Port 8080)
-
-All communication uses JSON over WebSocket. Connect to `ws://localhost:8080/` (or your configured port).
-
-### MCP (Model Context Protocol) - HTTP Transport (Port 8081)
-
-Unity LiveLink implements the official MCP HTTP+SSE transport specification with full session management.
-The MCP server listens on all interfaces. Use `localhost` when the client runs on the same machine, or the device IP / port forwarding when Unity is running on Android or Quest.
-
-#### Session Workflow
-
-1. **Preferred transport: Streamable HTTP**
-   - Send MCP JSON-RPC requests directly to `POST /mcp`
-   - Start with `initialize`, then `notifications/initialized`, then normal MCP methods
-   - This is the recommended path for the embedded agent and modern MCP SDKs
-
-2. **Legacy compatibility transport: HTTP+SSE**
-   - Connect to `GET /sse`
-   - Server sends an `endpoint` event containing `POST /mcp?sessionId={sessionId}`
-   - Keep the SSE connection alive while posting requests to that session endpoint
-
-3. **Legacy session validation**
-   - `initialize`: creates session state
-   - Other methods: require a valid initialized legacy SSE session
-   - Error codes: `-32001` (session required), `-32002` (not initialized)
-
-#### Available Methods
-
-- `initialize` → Handshake with server capabilities
-- `resources/list` → Returns MCP resource templates for reading Unity scene data
-- `resources/read` → Returns content for a resource URI (see Resource URIs below)
-- `tools/list` → Returns available tools
-- `tools/call` → Invokes a tool (`spawn_object`, `transform_object`, `delete_object`, etc.)
-- `prompts/list` → Returns reusable MCP workflow prompts exposed by the server
-- `prompts/get` → Returns a rendered prompt template with optional arguments
-
-### MCP Resource URIs
-
-The server exposes Unity scene data through the `unity://` URI scheme:
-
-| URI | Description |
-|-----|-------------|
-| `unity://scene/active` | Basic scene info (name, path, root count, render pipeline, time, quality, platform, Unity version) |
-| `unity://scene/hierarchy?root=/&depth=2` | Hierarchy tree with configurable root path and depth |
-| `unity://go/{instanceId}` | GameObject metadata (name, tag, layer, active state, parent, children, component count, full transform) |
-| `unity://go/{instanceId}/components` | Component list with types, instance IDs, and enabled states |
-| `unity://component/{instanceId}/{componentType}` | Component field snapshot (all public fields and properties) |
-| `unity://selection` | Currently selected objects in the Unity Editor |
-| `unity://events/recent?count=50` | Recent scene events (create, delete, transform change, parent change, etc.) |
-
-#### Resource Examples
-
-**Read active scene info:**
-```json
-{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"unity://scene/active"}}
-```
-
-Response:
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 2,
-  "result": {
-    "contents": [{
-      "uri": "unity://scene/active",
-      "mimeType": "application/json",
-      "text": "{\"scene_name\":\"SampleScene\",\"root_count\":5,\"object_count\":42,\"render_pipeline\":\"URP\",\"time_scale\":1.0,\"unity_version\":\"2022.3.10f1\"}"
-    }]
-  }
-}
-```
-
-**Read scene hierarchy (depth 3):**
-```json
-{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"unity://scene/hierarchy?depth=3"}}
-```
-
-**Read a specific GameObject:**
-```json
-{"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"unity://go/12345"}}
-```
-
-**Read components on a GameObject:**
-```json
-{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"unity://go/12345/components"}}
-```
-
-**Read a specific component's fields:**
-```json
-{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"unity://component/12345/MeshRenderer"}}
-```
-
-**Read current editor selection:**
-```json
-{"jsonrpc":"2.0","id":7,"method":"resources/read","params":{"uri":"unity://selection"}}
-```
-
-**Read recent events:**
-```json
-{"jsonrpc":"2.0","id":8,"method":"resources/read","params":{"uri":"unity://events/recent?count=20"}}
-```
-
-#### Example Session Flow
-
-```json
-**Legacy SSE Example - Step 1: Connect to SSE**
-```
-GET http://localhost:8081/sse
-```
-Server responds with:
-```
-event: endpoint
-data: /mcp?sessionId=a1b2c3d4...
-```
-
-**Step 2: Initialize session**
-```json
-POST http://localhost:8081/mcp?sessionId=a1b2c3d4...
-
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "initialize",
-  "params": {
-    "protocolVersion": "2025-11-25",
-    "capabilities": {},
-    "clientInfo": {
-      "name": "My MCP Client",
-      "version": "1.0.0"
-    }
-  }
-}
-```
-
-**Step 3: Use MCP methods**
-```json
-POST http://localhost:8081/mcp?sessionId=a1b2c3d4...
-
-{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"unity://scene/active"}}
-```
-
-Response:
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 2,
-  "result": {
-    "contents": [
-      {
-        "uri": "unity://scene/active",
-        "mimeType": "application/json",
-        "text": "{\"scene_name\":\"SampleScene\",\"root_count\":3,\"object_count\":15,\"render_pipeline\":\"Built-in\",\"time_scale\":1.0}"
-      }
-    ]
-  }
-}
-```
-
-**Example: Call a tool**
-
-```json
-POST http://localhost:8081/mcp?sessionId=a1b2c3d4...
-
-{
-  "jsonrpc": "2.0",
-  "id": 3,
-  "method": "tools/call",
-  "params": {
-    "name": "spawn_object",
-    "arguments": {
-      "prefab_key": "Cube",
-      "position": [0, 1, 0],
-      "name": "MCP Cube"
-    }
-  }
-}
-```
-
-**Example: Get a prompt**
-
-```json
-POST http://localhost:8081/mcp?sessionId=a1b2c3d4...
-
-{
-  "jsonrpc": "2.0",
-  "id": 4,
-  "method": "prompts/get",
-  "params": {
-    "name": "spawn_from_intent",
-    "arguments": {
-      "intent": "Create a small obstacle course in front of the player",
-      "count": 5,
-      "placement_strategy": "front_of_camera"
-    }
-  }
-}
-```
-
-**Session Errors**
-
-- **-32001**: Session required - legacy SSE clients must connect to `/sse` first to obtain a `sessionId`
-- **-32002**: Session not initialized - Send `initialize` method before other operations
-- Session expires after 5 minutes of inactivity
-
-See `mcp-config.example.json` for a ready-to-copy client config.
-
-### Available MCP Prompts
-
-- `scene_analysis` - Analyze hierarchy hotspots and propose concrete MCP tool actions.
-- `spawn_from_intent` - Turn natural-language level design intent into spawn/transform operations.
-- `object_repair` - Diagnose and repair transform/parenting issues for a target UUID.
-- `scene_cleanup` - Produce (and optionally execute) a safe cleanup plan for redundant objects.
-
-### Available MCP Tools
-
-#### Core Scene Management
-
-**`spawn_object`** - Spawn a new object from a prefab
-```json
-{
-  "name": "spawn_object",
-  "arguments": {
-    "prefab_key": "Cube",
-    "position": [0, 1, 0],
-    "rotation": [0, 0, 0, 1],
-    "scale": [1, 1, 1],
-    "name": "My Cube",
-    "parent_uuid": "parent-uuid"
-  }
-}
-```
-
-**`spawn_gltf`** - Spawn a glTF asset at runtime (via Unity glTFast)
-
-Load from URL:
-```json
-{
-  "name": "spawn_gltf",
-  "arguments": {
-    "url": "https://example.com/model.glb",
-    "position": [0, 1, 0],
-    "rotation": [0, 0, 0, 1],
-    "scale": [1, 1, 1],
-    "name": "Imported glTF"
-  }
-}
-```
-
-Load from base64-encoded `.glb`:
-```json
-{
-  "name": "spawn_gltf",
-  "arguments": {
-    "data_base64": "<base64 glb bytes>",
-    "source_uri": "file:///memory.glb",
-    "name": "Imported glTF"
-  }
-}
-```
-
-**`transform_object`** - Update position, rotation, or scale
-```json
-{
-  "name": "transform_object",
-  "arguments": {
-    "uuid": "object-uuid",
-    "position": [10, 0, 10],
-    "rotation": [0, 0.5, 0, 0.866],
-    "scale": [2, 2, 2]
-  }
-}
-```
-
-**`delete_object`** - Delete an object from the scene
-```json
-{
-  "name": "delete_object",
-  "arguments": {
-    "uuid": "object-uuid"
-  }
-}
-```
-
-**`scene_dump`** - Get full scene hierarchy
-```json
-{
-  "name": "scene_dump",
-  "arguments": {
-    "include_inactive": false
-  }
-}
-```
-
-#### Context and Discovery
-
-**`list_spawnable_objects`** - Get available prefab names
-```json
-{
-  "name": "list_spawnable_objects",
-  "arguments": {}
-}
-```
-**Response:** `{"prefabs": ["Cube", "Sphere"], "count": 2}`
-
-**`get_view_context`** - Get camera/player perspective
-```json
-{
-  "name": "get_view_context",
-  "arguments": {
-    "camera_tag": "MainCamera",
-    "include_visible_objects": true,
-    "raycast_distance": 100
-  }
-}
-```
-**Returns:** Camera position, orientation, forward/right/up vectors, field of view, raycast hit info, and optionally visible objects.
-
-#### Read-Optimized Agent Tools
-
-These tools mirror the `unity://` resources but are easier for embedded agents to use during QA flows.
-
-- `read_scene_info` - Read the active scene summary
-- `read_scene_hierarchy` - Read the hierarchy tree with configurable depth
-- `read_object` - Read one GameObject by `uuid` or `instance_id`
-- `read_object_components` - Read the components attached to a GameObject
-- `read_component_snapshot` - Read a specific component snapshot
-- `read_selection` - Read the current Unity Editor selection
-- `read_recent_events` - Read tracked scene events
-
-#### Additional Mutation Tools
-
-- `rename_object` - Rename an existing GameObject
-- `set_parent` - Reparent a GameObject
-- `set_active` - Enable or disable a GameObject
-
-#### Planned Tools
-
-**`get_snapshot`** - Capture camera view as image (planned)
-- **Arguments:** `width`, `height`, `quality`, `format`, `camera_tag`
-- **Returns:** Base64-encoded image with metadata
-- **Cross-platform:** Windows, macOS, Linux, iOS, Android, VR, WebGL
-
----
-
-### Receiving Scene Data
-
-When a client connects, it receives a full scene dump:
-
-```json
-{
-  "type": "scene_dump",
-  "timestamp": 1702234567890,
-  "payload": {
-    "root_id": "scene_root",
-    "scene_name": "SampleScene",
-    "object_count": 5,
-    "objects": [
-      {
-        "uuid": "abc123def456",
-        "parent_uuid": null,
-        "name": "Player",
-        "active": true,
-        "layer": 0,
-        "tag": "Player",
-        "transform": {
-          "pos": [0, 1, 0],
-          "rot": [0, 0, 0, 1],
-          "scale": [1, 1, 1]
-        },
-        "children": ["child-uuid-1", "child-uuid-2"]
-      }
-    ]
-  }
-}
-```
-
-### Sync Updates
-
-Periodic sync messages contain only changed objects:
-
-```json
-{
-  "type": "sync",
-  "timestamp": 1702234567900,
-  "is_delta": true,
-  "objects": [
-    {
-      "uuid": "abc123def456",
-      "name": "Player",
-      "transform": {
-        "pos": [5, 1, 3],
-        "rot": [0, 0.707, 0, 0.707],
-        "scale": [1, 1, 1]
-      }
-    }
-  ]
-}
-```
-
-### Sending Commands
-
-#### Spawn Object
-
-```json
-{
-  "type": "spawn",
-  "request_id": "req-001",
-  "payload": {
-    "prefab_key": "Cube",
-    "id": "my-custom-id",
-    "position": [5, 0, 5],
-    "rotation": [0, 0, 0, 1],
-    "scale": [2, 2, 2],
-    "name": "My Cube"
-  }
-}
-```
-
-#### Transform Object
-
-```json
-{
-  "type": "transform",
-  "request_id": "req-002",
-  "payload": {
-    "uuid": "abc123def456",
-    "position": [10, 0, 10],
-    "rotation": [0, 0.5, 0, 0.866],
-    "local": false
-  }
-}
-```
-
-#### Delete Object
-
-```json
-{
-  "type": "delete",
-  "request_id": "req-003",
-  "payload": {
-    "uuid": "abc123def456"
-  }
-}
-```
-
-#### Request Scene Dump
-
-```json
-{
-  "type": "scene_dump",
-  "request_id": "req-004",
-  "payload": {
-    "include_inactive": false
-  }
-}
-```
-
-#### Other Commands
-
-- `rename` - Rename an object
-- `set_parent` - Change object parent
-- `set_active` - Enable/disable object
-- `ping` - Health check (responds with "pong")
-
-### Response Format
-
-Commands receive a response:
-
-```json
-{
-  "type": "response",
-  "timestamp": 1702234567890,
-  "success": true,
-  "message": "Object spawned",
-  "request_id": "req-001",
-  "data": {
-    "uuid": "new-object-uuid",
-    "name": "My Cube"
-  }
-}
-```
-
-## Python Client Example
-
-```python
-import asyncio
-import websockets
-import json
-
-async def connect_to_unity():
-    uri = "ws://localhost:8080"
-    
-    async with websockets.connect(uri) as websocket:
-        # Receive initial scene dump
-        scene_data = await websocket.recv()
-        scene = json.loads(scene_data)
-        print(f"Connected! Scene has {scene['payload']['object_count']} objects")
-        
-        # Spawn a cube
-        spawn_command = {
-            "type": "spawn",
-            "request_id": "py-001",
-            "payload": {
-                "prefab_key": "Cube",
-                "position": [0, 2, 0],
-                "name": "Python Cube"
-            }
-        }
-        await websocket.send(json.dumps(spawn_command))
-        
-        # Wait for response
-        response = await websocket.recv()
-        print(f"Response: {response}")
-        
-        # Listen for sync updates
-        while True:
-            message = await websocket.recv()
-            data = json.loads(message)
-            if data["type"] == "sync":
-                print(f"Sync: {len(data['objects'])} objects changed")
-
-# Run the client
-asyncio.run(connect_to_unity())
-```
-
-### Requirements
-
-```bash
-pip install websockets
-```
-
-## Node.js Client Example
-
-```javascript
-const WebSocket = require('ws');
-
-const ws = new WebSocket('ws://localhost:8080');
-
-ws.on('open', function() {
-    console.log('Connected to Unity LiveLink');
-    
-    // Spawn a cube
-    ws.send(JSON.stringify({
-        type: 'spawn',
-        request_id: 'js-001',
-        payload: {
-            prefab_key: 'Cube',
-            position: [0, 3, 0],
-            name: 'JavaScript Cube'
-        }
-    }));
-});
-
-ws.on('message', function(data) {
-    const message = JSON.parse(data);
-    console.log('Received:', message.type);
-    
-    if (message.type === 'scene_dump') {
-        console.log(`Scene has ${message.payload.object_count} objects`);
-    }
-});
-
-ws.on('close', function() {
-    console.log('Disconnected from Unity');
-});
-```
+- **One capability surface.** A scene operation is implemented once and exposed to in-process code, the embedded agent, MCP, A2A and WebSocket without copying business logic into each protocol adapter.
+- **No mandatory localhost server.** The embedded agent discovers and invokes Unity capabilities in process. `LocalMcp` remains available as an explicit compatibility mode.
+- **Transport-neutral authorization.** Every transport supplies a trusted `CapabilityCallContext`; callers cannot grant themselves permissions with a header or JSON argument.
+- **Effect-aware defaults.** Read-only capabilities work by default. State mutation and external side effects are denied unless the host enables them for that transport.
+- **Portable core.** `AIIA.Core` has no `UnityEngine` reference, so contracts, scheduling and remote routing can be reused by non-Unity hosts.
 
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     External Application                      │
-│                  (Python / Node.js / Web)                    │
-└──────────────────────────┬──────────────────────────────────┘
-                           │ WebSocket (JSON)
-                           ▼
-┌─────────────────────────────────────────────────────────────┐
-│                      LiveLinkServer                          │
-│                   (Background Thread)                        │
-└──────────────────────────┬──────────────────────────────────┘
-                           │ ConcurrentQueue<Action>
-                           ▼
-┌─────────────────────────────────────────────────────────────┐
-│                   MainThreadDispatcher                       │
-│                    (Unity Main Thread)                       │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-                           ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    LiveLinkManager                           │
-│          ┌─────────────┴─────────────┐                      │
-│          ▼                           ▼                      │
-│    SceneScanner              Command Handlers               │
-│   (Read Hierarchy)      (Spawn/Transform/Delete)            │
-└─────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+    subgraph Clients["Callers"]
+        Agent["Embedded Agent<br/>Microsoft Agent Framework"]
+        McpClient["MCP Client"]
+        A2AClient["A2A Peer"]
+        WsClient["WebSocket Client"]
+        AppCode["Unity App Code"]
+    end
+
+    subgraph Adapters["Protocol Adapters"]
+        InProc["CapabilityAIFunction<br/>(InProcess)"]
+        McpAdapter["MCP adapter<br/>/mcp, /sse"]
+        A2AAdapter["A2A host<br/>/a2a"]
+        WsAdapter["Legacy WS commands"]
+    end
+
+    subgraph Core["AIIA.Core"]
+        Runtime["CapabilityRuntime"]
+        Policy["Effect + exposure policies"]
+        Scheduler["IExecutionScheduler"]
+        Remote["RemoteCapabilityProvider"]
+    end
+
+    subgraph Unity["Unity Runtime"]
+        Provider["LiveLinkCapabilityProvider"]
+        Scene["SceneScanner / scene services"]
+        Tools["Built-in + dynamic tools"]
+        Gltf["Optional glTF provider"]
+    end
+
+    Agent --> InProc
+    McpClient --> McpAdapter
+    A2AClient --> A2AAdapter
+    WsClient --> WsAdapter
+    AppCode --> Runtime
+    InProc --> Runtime
+    McpAdapter --> Runtime
+    A2AAdapter --> Runtime
+    WsAdapter --> Runtime
+    Runtime --> Policy --> Provider
+    Runtime --> Scheduler
+    Runtime --> Remote
+    Provider --> Scene
+    Provider --> Tools
+    Provider --> Gltf
 ```
 
-## Folder Structure
+The runtime performs discovery, policy checks on both listing and invocation, timeout/cancellation handling and error normalization. A capability hidden from `tools/list` cannot be invoked by guessing its ID.
 
+### Execution paths
+
+| Caller | Entry point | Local execution |
+|---|---|---|
+| Unity script | `LiveLinkManager.Capabilities` | Direct provider call; main-thread work is scheduled |
+| Embedded agent, `InProcess` | `CapabilityAIFunction` | Direct provider call; no listener, HTTP client, health probe or MCP session |
+| Embedded agent, `LocalMcp` | Loopback MCP client | Compatibility path through `POST /mcp` |
+| MCP client | `POST /mcp` (Streamable HTTP) or legacy `GET /sse` | Same `CapabilityRuntime` and policies |
+| A2A client | `POST /a2a` | Same runtime, with the authenticated A2A principal and turn permissions |
+| WebSocket client | `ws://host:port/` | Legacy command packets are translated to capability calls |
+| Remote device | `RemoteCapabilityProvider` | Injected `IRemoteCapabilityConnection`; the runtime invokes the connection whose descriptors it authorized |
+
+## Feature highlights
+
+- **Capability Runtime** — descriptors, device addressing, JSON schemas, effects, timeouts, cancellation, retries and an optional read-only result cache.
+- **Embedded agent** — Microsoft Agent Framework backend with in-process Unity tools, downstream MCP servers and remote A2A delegation.
+- **MCP 2025** — Streamable HTTP and legacy SSE transports, initialization/session validation, resources, tools and prompts.
+- **A2A v1.0** — agent card discovery, `SendMessage`, `SendStreamingMessage`, `GetTask`, `CancelTask`, task isolation and authenticated hosting.
+- **WebSocket bridge** — full scene dump, delta/revision sync, commands and responses with the 1.x wire shape preserved.
+- **Scene recovery** — `(device, logical scene, incarnation, revision)` identity with ordered changes and snapshot fallback.
+- **Dynamic tools** — attribute, manifest and build-time cache discovery plus generated direct invokers for AOT-oriented builds.
+- **Platform services** — scheduler, connection capabilities, storage and credential abstractions; WebGL reports no native inbound listener.
+
+## Installation
+
+### Unity Package Manager (Git URL)
+
+1. Open **Window > Package Manager**.
+2. Click **+** and choose **Add package from git URL...**.
+3. Enter:
+
+   ```text
+   https://github.com/Stlouislee/aiia-core-unity.git
+   ```
+
+4. Wait for the package and its Newtonsoft.Json dependency to import.
+
+### Manual installation
+
+Copy this repository into `Packages/com.livelink.core/`. The Microsoft Agent Framework and MCP client assemblies are vendored under `Runtime/Plugins/AgentFramework`; no NuGet tooling is required in Unity.
+
+## Quick start
+
+### 1. Add the scene bridge
+
+- Use **LiveLink > Create Manager**, or add `LiveLinkManager` to a GameObject.
+- Keep **Auto Start** enabled to start the WebSocket and MCP listeners on Play.
+- Defaults: WebSocket port `8080`, MCP port `8081`, both bound to loopback.
+
+Minimal inspector configuration:
+
+| Field | Default | Purpose |
+|---|---|---|
+| `Port` | `8080` | WebSocket listener port |
+| `MCP Port` | `8081` | MCP HTTP listener port |
+| `Enable MCP Server` | `true` | Start the MCP listener |
+| `Auto Start` | `true` | Start listeners on Play |
+| `Scope` | `WholeScene` | Scan the full hierarchy or a target root |
+| `Sync Frequency` | `10` | Scene sync rate; `0` means manual |
+| `Delta Sync` | `true` | Send only changed objects |
+| `Allow External State Mutations` | `false` | Permit external scene writes |
+| `Allow External Side Effects` | `false` | Permit external side-effecting capabilities |
+
+### 2. Call a capability from Unity code
+
+```csharp
+using AIIA.Core.Capabilities;
+
+CapabilityResult result = await manager.Capabilities.InvokeAsync(
+    new CapabilityRequest
+    {
+        Id = "scene_dump",
+        Target = "local",
+        ArgumentsJson = "{}",
+        Context = CapabilityCallContext.CreateInProcess(
+            principalId: "local-game-code",
+            allowStateMutation: false,
+            allowExternalSideEffects: false)
+    },
+    cancellationToken);
 ```
-com.livelink.core/
-├── package.json                    # UPM manifest
-├── README.md                       # This file
-├── Runtime/
-│   ├── LiveLink.asmdef            # Assembly definition
-│   └── Scripts/
-│       ├── LiveLinkManager.cs     # Main manager component
-│       ├── MainThreadDispatcher.cs # Thread-safe dispatcher
-│       ├── SceneScanner.cs        # Hierarchy serialization
-│       ├── MCP/                   # MCP JSON-RPC support
-│       │   ├── McpTypes.cs        # JSON-RPC + MCP DTOs
-│       │   └── McpResourceMapper.cs # URI + content helpers
-│       └── Network/
-│           ├── LiveLinkServer.cs  # WebSocket server
-│           └── PacketSchemas.cs   # JSON DTOs
-└── Editor/
-    ├── LiveLink.Editor.asmdef     # Editor assembly definition
-    └── LiveLinkManagerEditor.cs   # Custom inspector
+
+`OutputJson` is protocol-neutral JSON. MCP envelope fields such as `content` and `isError` are created only by the MCP adapter.
+
+### 3. Add the embedded agent
+
+1. Create a config asset with **LiveLink > Create Agent Runtime Config**.
+2. Add `EmbeddedAgentRuntime` to a GameObject and assign the config plus a `LiveLinkManager`.
+3. Set `AgentRuntimeConfig.Model` and either an API key environment variable or `SetApiKey`/`SetCredentialProvider` at runtime.
+4. Enter Play Mode. With the default `LocalCapabilityTransport.InProcess`, the agent discovers Unity capabilities without starting a local MCP server.
+
+```csharp
+AgentResponse response = await agentRuntime.RunAsync("Describe the objects in front of the camera.");
+Debug.Log(response.Text);
 ```
+
+Key config fields:
+
+| Field | Default | Notes |
+|---|---|---|
+| `AgentName` | `LiveLink Agent` | Logical agent name |
+| `ApiEndpoint` | empty | Empty uses the default OpenAI endpoint; set a custom OpenAI-compatible URL otherwise |
+| `Model` | `gpt-4o-mini` | Model identifier |
+| `PreferEnvironmentApiKey` | `true` | Read the key from the configured environment variable first |
+| `ApiKeyEnvironmentVariable` | `OPENAI_API_KEY` | Environment variable name |
+| `EnableLocalLiveLinkMcp` | `true` | Serialized compatibility name for "expose first-party Unity capabilities" |
+| `LocalCapabilityTransport` | `InProcess` | `LocalMcp` is the compatibility alternative |
+| `AllowSceneMutationTools` | `true` | Applied when the agent builds its tool list; reinitialize after changing |
+| `EnablePersistentChatHistory` | `false` | Persist history under `Application.persistentDataPath` |
+| `ExternalMcpServers` | empty | Additional HTTP or stdio MCP servers |
+| `RemoteA2AAgents` | empty | Remote A2A peers exposed as delegation tools |
+| `A2AHostConfig` | disabled | Host this agent as an A2A endpoint |
+
+See [Embedded Agent](Documentation~/embedded-agent.md) and the [API reference](Documentation~/EmbeddedAgentRuntime-API.md) for lifecycle, streaming, history and security details.
+
+### 4. Connect an MCP client
+
+The native MCP listener is loopback-only:
+
+```text
+http://127.0.0.1:8081/mcp
+```
+
+Start with `initialize`, send `notifications/initialized`, then call `tools/list` or `tools/call`. Supported protocol versions are `2025-11-25` (latest), `2025-06-18` and `2025-03-26` (legacy default). An unsupported version in `initialize` is negotiated down to `2025-11-25`; a later request whose header disagrees with the negotiated version is rejected. A legacy SSE endpoint is available at `GET /sse`.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"my-client","version":"1.0.0"}}}
+```
+
+`MCP-Session-Id` is returned by Streamable HTTP initialization and must be sent on later requests. Session identifiers are protocol state, not authentication. See [MCP Protocol](Documentation~/mcp-protocol.md).
+
+### 5. Expose or call A2A agents
+
+Enable **A2A Hosting** in the config asset to serve:
+
+- `GET /.well-known/agent-card.json`
+- `POST /a2a` (JSON-RPC 2.0)
+- `GET /health`
+
+The host binds loopback by default. Non-loopback binding requires an auth token or a custom authenticator; unauthenticated hosting is rejected. JSON-RPC requests must include `A2A-Version: 1.0`. External A2A callers get read-only turns unless `AllowExternalMutationTools` is enabled, the caller is authenticated, the embedded agent allows scene mutation, and the Unity host allows external mutation. Browser origins must be added to `A2AHostServer.AllowedOrigins`; the default list is empty.
+
+Remote A2A peers configured in `RemoteA2AAgents` are wrapped as callable tools (for example `ask_openclaw`) for the embedded agent.
+
+### 6. Route to a remote device
+
+```csharp
+// The host supplies the Gateway wire codec and an HttpClient it owns.
+var connection = new HttpRemoteCapabilityConnection(
+    new Uri("https://gateway.example/v1/"),
+    httpClient,
+    gatewayCodec,
+    credentialProvider);
+var provider = new RemoteCapabilityProvider(connection);
+
+manager.Capabilities.RegisterProvider(provider, deviceId: "quest-01");
+```
+
+`HttpRemoteCapabilityConnection` requires HTTPS except for explicit loopback development endpoints. Discovery is cached per connection, principal, origin and authentication state. A timeout or broken response **after dispatch** returns `Outcome = Unknown`; do not replay a mutation until the authoritative system is reconciled.
+
+## Core concepts
+
+### Capabilities
+
+A `CapabilityDescriptor` declares:
+
+- stable `Id` and `Version`;
+- JSON `InputSchema` and `OutputSchema`;
+- `ExecutionAffinity` — `Any`, `MainThread`, `Background` or `Remote`;
+- `CapabilityEffect` — `ReadOnly`, `StateMutation` or `ExternalSideEffect`;
+- the device/provider location added at registration.
+
+A `CapabilityRequest` carries the target, JSON arguments, timeout, optional request/idempotency keys and a trusted `CapabilityCallContext`.
+
+### Device addressing
+
+```text
+aiia://local/spawn_object
+aiia://quest-01/scene/spawn
+aiia://desktop-01/camera/capture
+```
+
+A multi-segment URI path maps to a dot-separated capability ID. A plain `Target` selects a device and keeps `Id` separate.
+
+### Trusted identity and policy
+
+`CapabilityCallContext` is created by the host or transport adapter, never by the caller's JSON. It records the origin, principal, session, authentication state and effect permissions. `DefaultCapabilityExecutionPolicy` enforces:
+
+1. non-read-only capabilities require `AllowStateMutation`;
+2. `ExternalSideEffect` capabilities additionally require `AllowExternalSideEffects`.
+
+Dynamic tools also pass their existing visibility, allow/deny, category/tag and consumer mutation policy. In-process agent calls use an authenticated host context; network callers use external contexts. `X-LiveLink-Consumer` is not accepted as proof of identity.
+
+### Deterministic outcomes
+
+- Caller cancellation before dispatch is surfaced as cancellation, not `Outcome = Unknown`.
+- Timeout after dispatch, a transport failure after sending, or a corrupt 2xx response is `Outcome = Unknown`.
+- Automatic retries are opt-in. A mutation or external side effect is never retried without an idempotency key.
+- The optional result cache stores successful read-only results only when a non-empty idempotency key is present, scoped to registration, device, capability/version, context, key and arguments.
+
+## Transports
+
+| Transport | Endpoint | Authentication | Notes |
+|---|---|---|---|
+| In-process | `LiveLinkManager.Capabilities` | Trusted host context | Default embedded-agent path; no server |
+| MCP Streamable HTTP | `POST /mcp` | Loopback-only native listener; protocol session is not auth | `MCP-Protocol-Version`, `MCP-Session-Id`, 202 accepted responses |
+| MCP legacy SSE | `GET /sse` then `POST /mcp?sessionId=...` | Same | Compatibility only |
+| A2A | `POST /a2a` | Bearer token/authenticator required off loopback | Agent card, SSE streaming, task methods |
+| WebSocket | `ws://host:port/` | Bearer validator required off loopback | Legacy scene dump, sync and command packets |
+| Remote Gateway | Injected `IRemoteCapabilityConnection` | Deployment-specific; HTTPS required except loopback | Not a bundled gateway implementation |
+
+### WebSocket security
+
+- Loopback binding is the default. A non-loopback bind without `WebSocketCredentialValidator` fails at startup.
+- `Authorization: Bearer <credential>` is validated by the host; LiveLink stores no credential.
+- Browser `Origin` must exactly match an entry configured with `SetWebSocketAllowedOrigins(...)` (or the inspector list); an empty list rejects every supplied origin. Omitting `Origin` is normal for native clients and does not bypass bearer authentication.
+- Defaults: 1 MiB message limit, 256 KiB frame limit, 32 connections, 16 fragments per message, 120 s idle timeout.
+- `AllowUnauthenticatedLoopbackWebSocket` defaults to `true` for local development only.
+
+### MCP and A2A browser boundaries
+
+- MCP and A2A origins are exact-match allow lists; empty means no browser origin is allowed.
+- MCP bodies are limited to 4 MiB and headers to 32 KiB before allocation.
+- Native MCP cannot bind off loopback; use an authenticated, TLS-terminating Gateway for network access.
+- A2A hosting with a single bearer token is a deployment convenience, not a multi-tenant identity system.
+
+## Scene synchronization and recovery
+
+`SceneScanner` is the authoritative observation service. Scene dump and sync packets carry:
+
+```text
+device_id, logical_scene_id, scene_incarnation_id, revision
+```
+
+`scene_id` remains for older clients. `SyncPacket.changes` preserves ordered upserts and tombstones; the legacy object lists remain for compatibility.
+
+A client resumes with `GetChangesSince(afterRevision)` semantics:
+
+- changes after the cursor are replayed in order;
+- a gap or expired history returns `snapshot_required` so the client can take a full dump;
+- entity IDs are incarnation-local; persisting an ID does not make it stable across scene reloads;
+- each device is authoritative for its own scene.
+
+## Dynamic tools and AOT
+
+Annotated static methods, manifest assets and a build-time cache are all supported:
+
+```csharp
+[LiveLinkTool("my_gameplay_ping", Description = "Diagnostics", IsMutation = false)]
+public static object Ping([LiveLinkToolParameter("text", Required = true)] string text)
+    => new { echoed = text };
+```
+
+- **Editor cache:** **LiveLink > Rebuild Tool Cache** avoids startup reflection scans.
+- **Manifest mode:** expose third-party methods without a `LiveLink.Tools` reference.
+- **Generated direct invokers:** the build preprocessor emits typed registration and fails an **IL2CPP** Player build when generated coverage is incomplete. This is the AOT-oriented path; reflection remains a controlled fallback for Editor/Mono.
+- **Exposure policy:** separate controls for embedded agent and external clients, with mutation gating and allow/deny/category/tag filters.
+
+`link.xml` reduces stripping risk but does not prove IL2CPP correctness. See [Dynamic Tools](Documentation~/dynamic-tools.md).
+
+## Platform support
+
+| Target | Status |
+|---|---|
+| Unity 6000.2.14f1 Editor import/compile | Passed in a clean consumer project |
+| Windows x64 Mono Player | Built; generated `livelink_echo` invocation and clean exit passed |
+| WebGL IL2CPP | Built; local headless Chrome loaded the Player and executed the generated capability |
+| Windows IL2CPP | Not built (installed playback module has Mono only) |
+| Android / Meta Quest | Build rejected by the local Unity installation; no APK or device run |
+| iOS / visionOS | No build or physical-device run |
+| macOS / Linux Players | No build or runtime validation |
+| Deployed Gateway / multi-device soak | No production topology or long-running load evidence |
+
+Native inbound listeners are unavailable in WebGL. In-process scene capabilities still work there; remote access requires a browser-compatible outbound adapter.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [Architecture](Documentation~/architecture.md) | Assembly boundaries, execution paths, identity, scheduler, scene recovery, platform services |
+| [Capability Runtime & Migration](Documentation~/capability-runtime.md) | Runtime API, remote providers, caching, 2.0 migration and security notes |
+| [Embedded Agent](Documentation~/embedded-agent.md) | Configuration, lifecycle, MCP/A2A integration, history, security |
+| [EmbeddedAgentRuntime API](Documentation~/EmbeddedAgentRuntime-API.md) | Public methods, properties, events and streaming |
+| [MCP Protocol](Documentation~/mcp-protocol.md) | Transport, sessions, resources, tools, prompts, errors |
+| [WebSocket API](Documentation~/websocket-api.md) | Wire schemas, sync/recovery, commands, clients |
+| [Dynamic Tools](Documentation~/dynamic-tools.md) | Attributes, manifests, cache, generated invokers, exposure policy |
+| [Validation](Documentation~/validation.md) | Executed checks, evidence and support matrix |
+| [Production Plan](PRODUCTION_PLAN.md) | Release criteria and remaining blockers |
+| [Changelog](CHANGELOG.md) | 2.0 behavior changes |
+| [Dependency evidence](DependencyLock/README.md) | Locked DLLs, SBOM, CVE and license review status |
 
 ## Requirements
 
-- Unity 2020.3 LTS or newer
-- Newtonsoft.Json (automatically installed via dependencies)
+- Unity **6000.2.14f1** or newer for the validated feature set.
+- `com.unity.nuget.newtonsoft-json` 3.0.2 (declared dependency).
+- Optional: Unity glTFast 6.1+ for `spawn_gltf`; the core package does not depend on it.
+- .NET 8 SDK only for the repository's standalone test projects, not for consuming the Unity package.
 
-## Roadmap
+## Validation and known gaps
 
-- [ ] Component reflection (send generic component data)
-- [ ] WebRTC video streaming (GameView render texture)
-- [ ] Editor scene control (not just Play Mode)
-- [ ] Multiple scene support
-- [ ] Custom event system
-- [ ] Expanded MCP tools for component data
+Executed on the current tree:
+
+- 318 .NET tests passed: emitter/Roslyn 5, Core 139, A2A 153, Security 21.
+- 41 shipped DLLs matched official NuGet assets; the `Microsoft.Bcl.Memory` advisory was cleared by upgrading to 10.0.4.
+- Unity 6000.2.14f1 imported and compiled the package in a clean consumer project.
+- The official Unity EditMode suite passed **31/31** with a fresh XML result.
+- The custom Editor behavior smoke also passed 31/31, covering revision recovery, authorization and a real MCP C# SDK request.
+- Windows Mono Player and WebGL IL2CPP build/browser smokes passed as described above.
+- Official Python `a2a-sdk` 1.0.3 exercised agent-card discovery, `SendMessage`, streaming, `GetTask` and `CancelTask` against the production host over loopback.
+
+Still open:
+
+- Android/Quest, iOS, visionOS, Windows IL2CPP and real-device lifecycle/stripping behavior.
+- A deployed Gateway, browser-to-Gateway path, multi-device reconnect and load/soak testing.
+- Redistribution license and notice review for all bundled dependencies.
+- Full A2A/Unity turn coverage with a hosted model (the peer fixture used an echo callback).
+
+Do not treat a .NET test, Editor import or local browser smoke as evidence for a platform that was not built and run. See [Validation](Documentation~/validation.md) and [Production Plan](PRODUCTION_PLAN.md) for the exact gates.
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) for details.
+MIT License — see [LICENSE](LICENSE).
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Issues and pull requests are welcome. Keep protocol compatibility, security defaults and the validation matrix honest when changing behavior.

@@ -42,9 +42,39 @@ namespace LiveLink.Editor.Tools
 
         public void OnPreprocessBuild(BuildReport report)
         {
-            Debug.Log("[LiveLink] Preprocessing build - rebuilding tool cache...");
-            RebuildCache();
-            AssetDatabase.SaveAssets();
+            Debug.Log("[LiveLink] Preprocessing build - rebuilding tool cache and direct invocation manifest...");
+            try
+            {
+                BuildSummary summary = report.summary;
+                if (summary.platform != EditorUserBuildSettings.activeBuildTarget)
+                {
+                    throw new InvalidOperationException(
+                        $"Switch the active Editor target to {summary.platform} before building. " +
+                        "The generated invokers must be discovered from assemblies compiled for the build target.");
+                }
+
+                NamedBuildTarget namedTarget = NamedBuildTarget.FromBuildTargetGroup(summary.platformGroup);
+                if (summary.platformGroup == BuildTargetGroup.Standalone)
+                {
+                    StandaloneBuildSubtarget subtarget = summary.GetSubtarget<StandaloneBuildSubtarget>();
+                    if (subtarget != EditorUserBuildSettings.standaloneBuildSubtarget)
+                        throw new InvalidOperationException($"Switch the active Standalone subtarget to {subtarget} before building.");
+                    if (subtarget == StandaloneBuildSubtarget.Server)
+                        namedTarget = NamedBuildTarget.Server;
+                }
+
+                LiveLinkToolGenerationTarget target = LiveLinkToolCodeGenerator.CaptureTarget(summary.platform, namedTarget);
+                bool requireDirectInvocation = target.ScriptingBackend == nameof(ScriptingImplementation.IL2CPP);
+                RebuildCache(requireDirectInvocation, target);
+                LiveLinkToolCodeGenerator.ValidateOnDisk(requireDirectInvocation, target);
+                AssetDatabase.SaveAssets();
+            }
+            catch (Exception exception)
+            {
+                // IPreprocessBuildWithReport must throw to abort the Player build. Logging alone is
+                // deliberately insufficient, especially when IL2CPP cannot use the fallback path.
+                throw new BuildFailedException("[LiveLink] Direct tool generation/build gate failed: " + exception);
+            }
         }
 
         /// <summary>
@@ -73,34 +103,100 @@ namespace LiveLink.Editor.Tools
         [MenuItem("LiveLink/Rebuild Tool Cache", false, 50)]
         public static void RebuildCache()
         {
+            RebuildCache(UsesIl2CppBackend());
+        }
+
+        internal static void RebuildCache(bool requireDirectInvocation, LiveLinkToolGenerationTarget target = null)
+        {
             try
             {
                 EditorUtility.DisplayProgressBar("LiveLink Tool Cache", "Scanning assemblies...", 0f);
-
-                // Scan for tools
                 var (tools, assemblies) = ScanAssembliesForTools();
-
-                EditorUtility.DisplayProgressBar("LiveLink Tool Cache", "Building cache asset...", 0.5f);
-
-                // Build cache asset
-                var cache = GetOrCreateCacheAsset();
                 var hashes = BuildAssemblyHashes(assemblies);
-                cache.SetContent(DateTime.UtcNow.Ticks, hashes, tools);
 
+                LiveLinkToolGenerationResult generation = null;
+                Exception generationFailure = null;
+                try
+                {
+                    EditorUtility.DisplayProgressBar("LiveLink Tool Cache", "Generating direct invocation stubs...", 0.65f);
+                    generation = target == null
+                        ? LiveLinkToolCodeGenerator.Generate()
+                        : LiveLinkToolCodeGenerator.Generate(target);
+                    ValidateCacheCoverage(tools, generation.Manifest, requireDirectInvocation);
+                    LiveLinkToolCodeGenerator.WriteAndValidate(generation, requireDirectInvocation);
+                }
+                catch (Exception exception)
+                {
+                    if (requireDirectInvocation)
+                    {
+                        // Do not touch the cache or claim success. The caller aborts an IL2CPP build.
+                        throw;
+                    }
+                    generationFailure = exception;
+                    LiveLinkToolCodeGenerator.InvalidateGeneratedArtifacts();
+                    Debug.LogError("[LiveLink] Direct invocation generation failed; the cache/reflection " +
+                        "fallback remains available only for Editor/non-IL2CPP development: " + exception);
+                }
+
+                EditorUtility.DisplayProgressBar("LiveLink Tool Cache", "Building cache asset...", 0.85f);
+                var cache = GetOrCreateCacheAsset();
+                cache.SetContent(DateTime.UtcNow.Ticks, hashes, tools);
                 EditorUtility.SetDirty(cache);
                 AssetDatabase.SaveAssets();
-                AssetDatabase.Refresh();
 
-                Debug.Log($"[LiveLink] Tool cache rebuilt successfully. Found {tools.Count} tools in {assemblies.Count} assemblies.");
+                if (generationFailure == null)
+                {
+                    AssetDatabase.ImportAsset(LiveLinkToolCodeGenerator.GeneratedAssetPath,
+                        ImportAssetOptions.ForceSynchronousImport);
+                    AssetDatabase.ImportAsset(LiveLinkToolCodeGenerator.ManifestAssetPath,
+                        ImportAssetOptions.ForceSynchronousImport);
+                    Debug.Log($"[LiveLink] Tool cache rebuilt; {generation.GeneratedCount} expected direct tools " +
+                        $"validated against {LiveLinkToolCodeGenerator.ManifestAssetPath}.");
+                }
+                else
+                {
+                    Debug.LogWarning($"[LiveLink] CACHE_FALLBACK_ONLY: cache/reflection rebuilt for {tools.Count} tools; " +
+                        "direct generation did not succeed and no direct-generation success is claimed.");
+                }
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[LiveLink] Failed to rebuild tool cache: {ex.Message}");
+                Debug.LogError($"[LiveLink] Failed to rebuild tool cache: {ex}");
+                throw;
             }
             finally
             {
                 EditorUtility.ClearProgressBar();
             }
+        }
+
+        private static bool UsesIl2CppBackend()
+        {
+            BuildTargetGroup group = BuildPipeline.GetBuildTargetGroup(EditorUserBuildSettings.activeBuildTarget);
+            NamedBuildTarget target = NamedBuildTarget.FromBuildTargetGroup(group);
+            return PlayerSettings.GetScriptingBackend(target) == ScriptingImplementation.IL2CPP;
+        }
+
+        private static void ValidateCacheCoverage(
+            List<LiveLinkToolCacheEntry> tools,
+            LiveLinkToolGenerationManifest manifest,
+            bool requireDirectInvocation)
+        {
+            if (!requireDirectInvocation) return;
+            string[] cachedKeys = tools.Select(GetCacheMethodKey).OrderBy(key => key, StringComparer.Ordinal).ToArray();
+            string[] generatedKeys = manifest.Generated.Select(item =>
+                item.AssemblyName + ":" + item.TypeName + "." + item.MethodName)
+                .OrderBy(key => key, StringComparer.Ordinal).ToArray();
+            if (!cachedKeys.SequenceEqual(generatedKeys, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException("[LiveLink] IL2CPP cache/direct coverage mismatch. Cached: " +
+                    string.Join(", ", cachedKeys) + ". Generated: " + string.Join(", ", generatedKeys));
+            }
+        }
+
+        private static string GetCacheMethodKey(LiveLinkToolCacheEntry entry)
+        {
+            return entry.AssemblyName + ":" + entry.TypeName + "." + entry.MethodName;
         }
 
         /// <summary>
@@ -148,7 +244,8 @@ namespace LiveLink.Editor.Tools
                     if (type == null)
                         continue;
 
-                    BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+                    BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static |
+                        BindingFlags.Instance | BindingFlags.DeclaredOnly;
                     MethodInfo[] methods = type.GetMethods(flags);
 
                     for (int k = 0; k < methods.Length; k++)
@@ -218,11 +315,7 @@ namespace LiveLink.Editor.Tools
                     }
                 }
 
-                bool required = paramAttr != null && paramAttr.Required;
-                if (!required)
-                {
-                    required = !param.HasDefaultValue && !IsNullable(param.ParameterType);
-                }
+                bool required = LiveLinkToolParameterRules.ResolveRequired(param, paramAttr != null && paramAttr.Required);
 
                 parameters.Add(new LiveLinkToolParameterCache(
                     paramName,
@@ -404,11 +497,6 @@ namespace LiveLink.Editor.Tools
             }
 
             return true;
-        }
-
-        private static bool IsNullable(Type type)
-        {
-            return !type.IsValueType || Nullable.GetUnderlyingType(type) != null;
         }
     }
 }

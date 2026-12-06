@@ -110,15 +110,55 @@ namespace LiveLink.Network
         [JsonProperty("scene_name")]
         public string SceneName { get; set; }
 
+        [JsonProperty("scene_id")]
+        public string SceneId { get; set; } = string.Empty;
+
+        [JsonProperty("logical_scene_id")]
+        public string LogicalSceneId { get; set; } = string.Empty;
+
+        [JsonProperty("scene_incarnation_id")]
+        public string SceneIncarnationId { get; set; } = string.Empty;
+
+        /// <summary>Scanner-generated entity ids do not persist across Unity sessions.</summary>
+        [JsonProperty("entity_id_scope")]
+        public string EntityIdScope { get; set; } = "incarnation_local";
+
         [JsonProperty("object_count")]
         public int ObjectCount { get; set; }
+
+        [JsonProperty("device_id")]
+        public string DeviceId { get; set; } = "local";
+
+        [JsonProperty("revision")]
+        public long Revision { get; set; }
 
         [JsonProperty("objects")]
         public List<SceneObjectDTO> Objects { get; set; } = new List<SceneObjectDTO>();
     }
 
     /// <summary>
-    /// Sync packet - contains scene state update (can be delta or full).
+    /// One ordered revision record. The containing packet supplies the device/logical-scene/
+    /// incarnation namespace. Data is a JSON value rather than an escaped JSON string.
+    /// </summary>
+    [Serializable]
+    public class SceneChangeDTO
+    {
+        [JsonProperty("revision")]
+        public long Revision { get; set; }
+
+        [JsonProperty("entity_id")]
+        public string EntityId { get; set; }
+
+        [JsonProperty("operation")]
+        public string Operation { get; set; }
+
+        [JsonProperty("data")]
+        public JToken Data { get; set; } = new JObject();
+    }
+
+    /// <summary>
+    /// Sync packet - contains scene state update (can be delta or full). Changes is authoritative
+    /// for ordered recovery; Objects and RemovedObjectIds remain as legacy compatibility views.
     /// </summary>
     [Serializable]
     public class SyncPacket : BasePacket
@@ -128,6 +168,39 @@ namespace LiveLink.Network
 
         [JsonProperty("objects")]
         public List<SceneObjectDTO> Objects { get; set; } = new List<SceneObjectDTO>();
+
+        [JsonProperty("removed_object_ids")]
+        public List<string> RemovedObjectIds { get; set; } = new List<string>();
+
+        [JsonProperty("changes")]
+        public List<SceneChangeDTO> Changes { get; set; } = new List<SceneChangeDTO>();
+
+        [JsonProperty("device_id")]
+        public string DeviceId { get; set; } = "local";
+
+        [JsonProperty("scene_id")]
+        public string SceneId { get; set; } = string.Empty;
+
+        [JsonProperty("logical_scene_id")]
+        public string LogicalSceneId { get; set; } = string.Empty;
+
+        [JsonProperty("scene_incarnation_id")]
+        public string SceneIncarnationId { get; set; } = string.Empty;
+
+        [JsonProperty("entity_id_scope")]
+        public string EntityIdScope { get; set; } = "incarnation_local";
+
+        [JsonProperty("start_revision")]
+        public long StartRevision { get; set; }
+
+        [JsonProperty("end_revision")]
+        public long EndRevision { get; set; }
+
+        [JsonProperty("revision")]
+        public long Revision { get; set; }
+
+        [JsonProperty("snapshot_required")]
+        public bool SnapshotRequired { get; set; }
 
         public SyncPacket() : base("sync")
         {
@@ -154,6 +227,9 @@ namespace LiveLink.Network
     [Serializable]
     public class ResponsePacket : BasePacket
     {
+        [JsonIgnore]
+        internal bool OutcomeUnknown { get; set; }
+
         [JsonProperty("success")]
         public bool Success { get; set; }
 

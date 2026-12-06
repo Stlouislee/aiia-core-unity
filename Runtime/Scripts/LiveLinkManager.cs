@@ -1,11 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 // using System.Net.WebSockets;
 using UnityEngine;
 using Newtonsoft.Json.Linq;
 using LiveLink.Network;
 using LiveLink.Tools;
+using LiveLink.Capabilities;
+using AIIA.Core.Capabilities;
+using AIIA.Core.Platform;
+using LiveLink.Platform;
 
 namespace LiveLink
 {
@@ -34,6 +39,23 @@ namespace LiveLink
         [SerializeField]
         [Tooltip("Automatically start the server when the component is enabled.")]
         private bool _autoStart = true;
+
+        [Header("WebSocket Security")]
+        [SerializeField]
+        [Tooltip("Allow external WebSocket capabilities to mutate scene/application state. Off by default.")]
+        private bool _allowExternalStateMutations = false;
+
+        [SerializeField]
+        [Tooltip("Allow external WebSocket capabilities to perform non-local external side effects. Off by default.")]
+        private bool _allowExternalSideEffects = false;
+
+        [SerializeField]
+        [Tooltip("Development compatibility for native loopback peers without a bearer credential. Remote peers always require authentication.")]
+        private bool _allowUnauthenticatedLoopbackWebSocket = true;
+
+        [SerializeField]
+        [Tooltip("Exact browser Origin allow list. Empty rejects every supplied Origin; omitted native-client Origin does not bypass authentication.")]
+        private List<string> _webSocketAllowedOrigins = new List<string>();
 
         [Header("Sync Configuration")]
         [SerializeField]
@@ -165,6 +187,27 @@ namespace LiveLink
         public bool IsMCPServerRunning => _mcpHttpServer?.IsRunning ?? false;
 
         /// <summary>
+        /// Gets or sets whether network payloads are written to the Unity log.
+        /// </summary>
+        /// <remarks>
+        /// Off by default. MCP request and response bodies carry tool arguments and tool
+        /// results, which may contain user data, so they are only logged when this is on.
+        /// Setting it propagates to the running MCP HTTP server.
+        /// </remarks>
+        public bool DebugLogging
+        {
+            get => _debugLogging;
+            set
+            {
+                _debugLogging = value;
+                if (_mcpHttpServer != null)
+                {
+                    _mcpHttpServer.DebugLogging = value;
+                }
+            }
+        }
+
+        /// <summary>
         /// Gets or sets the MCP HTTP server port.
         /// </summary>
         public int MCPPort
@@ -238,10 +281,100 @@ namespace LiveLink
         /// </summary>
         public MCPResourceProvider ResourceProvider => _resourceProvider;
 
+        public IPlatformServices PlatformServices { get; private set; }
+
+        /// <summary>Transport-independent local capability discovery and execution.</summary>
+        public CapabilityRuntime Capabilities => _capabilityRuntime;
+
+        /// <summary>Explicit host permission for all external scene/application mutations.</summary>
+        public bool AllowExternalStateMutations
+        {
+            get => _allowExternalStateMutations;
+            set => _allowExternalStateMutations = value;
+        }
+
+        /// <summary>Explicit host permission for capabilities classified as external side effects.</summary>
+        public bool AllowExternalSideEffects
+        {
+            get => _allowExternalSideEffects;
+            set => _allowExternalSideEffects = value;
+        }
+
+        /// <summary>
+        /// Allows anonymous native development clients only when the observed peer is loopback.
+        /// This is deliberately independent from bearer authentication and external mutation grants.
+        /// </summary>
+        public bool AllowUnauthenticatedLoopbackWebSocket
+        {
+            get => _allowUnauthenticatedLoopbackWebSocket;
+            set
+            {
+                _allowUnauthenticatedLoopbackWebSocket = value;
+                if (_server != null) _server.AllowUnauthenticatedLoopback = value;
+            }
+        }
+
+        /// <summary>Host-injected bearer validator. The credential is never serialized into an asset.</summary>
+        public Func<string, WebSocketAuthenticationResult> WebSocketCredentialValidator
+        {
+            get => _webSocketCredentialValidator;
+            set
+            {
+                _webSocketCredentialValidator = value;
+                if (_server != null) _server.CredentialValidator = value;
+            }
+        }
+
+        /// <summary>Configures exact HTTP(S) browser origins allowed during the WS upgrade.</summary>
+        public void SetWebSocketAllowedOrigins(IEnumerable<string> origins)
+        {
+            _webSocketAllowedOrigins.Clear();
+            if (origins != null)
+            {
+                foreach (string origin in origins)
+                {
+                    if (!string.IsNullOrWhiteSpace(origin)) _webSocketAllowedOrigins.Add(origin.Trim());
+                }
+            }
+            _server?.SetAllowedOrigins(_webSocketAllowedOrigins);
+        }
+
+        /// <summary>
+        /// Per-process, unserialized proof used only by the optional LocalMcp compatibility path.
+        /// It is never accepted from X-LiveLink-Consumer or exposed as a serialized asset value.
+        /// </summary>
+        public string LocalMcpAgentCredential
+        {
+            get
+            {
+                if (_localMcpAgentCredential == null)
+                {
+                    string generated = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+                    Interlocked.CompareExchange(ref _localMcpAgentCredential, generated, null);
+                }
+                return _localMcpAgentCredential;
+            }
+        }
+
         /// <summary>
         /// Gets whether dynamic annotation-based MCP tools are enabled.
         /// </summary>
         public bool EnableDynamicMcpTools => _enableDynamicMcpTools;
+
+        /// <summary>
+        /// Whether the embedded agent may call dynamic tools marked as mutations.
+        /// </summary>
+        /// <remarks>
+        /// The exposure policy is rebuilt on every tools/list and tools/call, so changing this
+        /// takes effect on the next request without reinitialising the agent. Host applications
+        /// use it to implement a read-only mode that is enforced by tool visibility rather than
+        /// by prompt instructions.
+        /// </remarks>
+        public bool AllowDynamicMutationToolsForEmbeddedAgent
+        {
+            get => _allowDynamicMutationToolsForEmbeddedAgent;
+            set => _allowDynamicMutationToolsForEmbeddedAgent = value;
+        }
 
         /// <summary>
         /// Gets the optional dynamic tool discovery assembly allow list.
@@ -262,10 +395,19 @@ namespace LiveLink
 
         #region Private Fields
 
+        [NonSerialized]
+        private string _localMcpAgentCredential;
+
+        [NonSerialized]
+        private Func<string, WebSocketAuthenticationResult> _webSocketCredentialValidator;
+
         private LiveLinkServer _server;
         private MCPHttpServer _mcpHttpServer;
         private SceneScanner _scanner;
         private MCPToolHandler _mcpHandler;
+        private CapabilityRuntime _capabilityRuntime;
+        private LiveLinkMcpProtocolAdapter _httpMcpAdapter;
+        private LiveLinkMcpProtocolAdapter _webSocketMcpAdapter;
         private SceneEventTracker _eventTracker;
         private MCPResourceProvider _resourceProvider;
         private Dictionary<string, GameObject> _prefabLookup;
@@ -273,18 +415,75 @@ namespace LiveLink
         private float _cleanupTimer = 0f;
         private const float CLEANUP_INTERVAL = 1f;
 
+        /// <summary>
+        /// Independent backstop for transports whose adapters predate trusted host grants. Even a
+        /// caller context claiming both permissions cannot exceed the current inspector configuration.
+        /// </summary>
+        private sealed class HostExternalCapabilityPolicy : ICapabilityExecutionPolicy
+        {
+            private readonly LiveLinkManager _manager;
+
+            internal HostExternalCapabilityPolicy(LiveLinkManager manager)
+            {
+                _manager = manager;
+            }
+
+            public CapabilityPolicyDecision Evaluate(
+                CapabilityDescriptor descriptor,
+                CapabilityCallContext context)
+            {
+                if (descriptor == null || context == null || context.Origin == CapabilityOrigin.InProcess)
+                    return CapabilityPolicyDecision.Allow();
+
+                if (descriptor.Effect != CapabilityEffect.ReadOnly && !_manager._allowExternalStateMutations)
+                {
+                    return CapabilityPolicyDecision.Deny(
+                        "Host configuration disables external state mutation for " + descriptor.Id + ".");
+                }
+
+                if (descriptor.Effect == CapabilityEffect.ExternalSideEffect &&
+                    !_manager._allowExternalSideEffects)
+                {
+                    return CapabilityPolicyDecision.Deny(
+                        "Host configuration disables external side effects for " + descriptor.Id + ".");
+                }
+
+                return CapabilityPolicyDecision.Allow();
+            }
+        }
+
         #endregion
 
         #region Unity Lifecycle
 
         private void Awake()
         {
+            EnsureInitialized();
+        }
+
+        /// <summary>
+        /// Initializes the composition root exactly once. Useful for editor tests, tooling and
+        /// hosts that create the component outside Unity's normal Awake lifecycle.
+        /// </summary>
+        public void EnsureInitialized()
+        {
+            if (_capabilityRuntime != null) return;
             MainThreadDispatcher.Initialize();
+            PlatformServices = new UnityPlatformServices();
             InitializePrefabLookup();
             InitializeScanner();
             InitializeEventTracker();
             _resourceProvider = new MCPResourceProvider(this, _eventTracker);
             _mcpHandler = new MCPToolHandler(this);
+            var capabilityProvider = new LiveLinkCapabilityProvider(this, _mcpHandler);
+            _capabilityRuntime = new CapabilityRuntime(new ICapabilityExecutionPolicy[]
+            {
+                new LiveLinkCapabilityExecutionPolicy(capabilityProvider),
+                new HostExternalCapabilityPolicy(this)
+            });
+            _capabilityRuntime.RegisterProvider(capabilityProvider);
+            _httpMcpAdapter = new LiveLinkMcpProtocolAdapter(_capabilityRuntime, _mcpHandler, CapabilityOrigin.Mcp, this);
+            _webSocketMcpAdapter = new LiveLinkMcpProtocolAdapter(_capabilityRuntime, _mcpHandler, CapabilityOrigin.WebSocket, this);
         }
 
         private void Start()
@@ -343,6 +542,25 @@ namespace LiveLink
             StopMCPServer();
         }
 
+        private void OnValidate()
+        {
+            // Keep the running MCP server in step when the Debug Logging toggle is flipped
+            // in the Inspector during Play Mode.
+            if (_mcpHttpServer != null)
+            {
+                _mcpHttpServer.DebugLogging = _debugLogging;
+            }
+            ApplyWebSocketSecurityConfiguration();
+        }
+
+        private void ApplyWebSocketSecurityConfiguration()
+        {
+            if (_server == null) return;
+            _server.CredentialValidator = _webSocketCredentialValidator;
+            _server.AllowUnauthenticatedLoopback = _allowUnauthenticatedLoopbackWebSocket;
+            _server.SetAllowedOrigins(_webSocketAllowedOrigins);
+        }
+
         #endregion
 
         #region Initialization
@@ -388,17 +606,24 @@ namespace LiveLink
         /// </summary>
         public void StartServer()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Debug.LogWarning("[LiveLink] Native WebSocket listeners are unavailable in WebGL. Use an outbound browser connection and a capability gateway.");
+            return;
+#else
             if (_server != null && _server.IsRunning)
             {
                 Debug.LogWarning("[LiveLink] Server is already running.");
                 return;
             }
 
+            EnsureInitialized();
             _server = new LiveLinkServer();
+            ApplyWebSocketSecurityConfiguration();
             _server.OnMessageReceived += HandleMessage;
             _server.OnClientConnected += OnClientConnected;
             _server.OnClientDisconnected += OnClientDisconnected;
             _server.StartServer(_port);
+#endif
         }
 
         /// <summary>
@@ -430,14 +655,22 @@ namespace LiveLink
         /// </summary>
         public void StartMCPServer()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Debug.LogWarning("[LiveLink] Native MCP listeners are unavailable in WebGL. In-process capabilities remain available; use an outbound connection for remote agents.");
+            return;
+#else
             if (_mcpHttpServer != null && _mcpHttpServer.IsRunning)
             {
                 Debug.LogWarning("[LiveLink-MCP] HTTP server is already running.");
                 return;
             }
 
-            _mcpHttpServer = new MCPHttpServer(_mcpHandler, _mcpPort);
+            _mcpHttpServer = new MCPHttpServer(_httpMcpAdapter, _mcpPort)
+            {
+                DebugLogging = _debugLogging
+            };
             _mcpHttpServer.Start();
+#endif
         }
 
         /// <summary>
@@ -458,6 +691,7 @@ namespace LiveLink
 
         private void HandleMessage(string message, WebSocketConnection client)
         {
+            if (client == null || !client.IsConnected) return;
             if (_debugLogging)
             {
                 MainThreadDispatcher.Enqueue(() =>
@@ -466,16 +700,18 @@ namespace LiveLink
                 });
             }
 
-            // Parse command on main thread to access Unity API
+            // Parse and execute on the Unity thread, while retaining the transport's trusted
+            // identity and cancellation token. Client packet fields never supply this context.
             MainThreadDispatcher.EnqueueSafe(() =>
             {
-                ProcessCommand(message, client);
+                _ = ProcessCommandAsync(message, client);
             }, "ProcessCommand");
         }
 
-        private void ProcessCommand(string message, WebSocketConnection client)
+        internal async Task ProcessCommandAsync(string message, WebSocketConnection client)
         {
-            // Try MCP first
+            if (client == null || !client.IsConnected || client.ConnectionClosed.IsCancellationRequested) return;
+
             var mcpRequest = PacketSerializer.ParseMCPRequest(message);
             if (mcpRequest != null)
             {
@@ -483,7 +719,7 @@ namespace LiveLink
                 return;
             }
 
-            CommandPacket command = null;
+            CommandPacket command;
             try
             {
                 command = PacketSerializer.ParseCommand(message);
@@ -495,43 +731,172 @@ namespace LiveLink
                 return;
             }
 
-            if (command == null || string.IsNullOrEmpty(command.Type))
+            if (command == null || string.IsNullOrWhiteSpace(command.Type))
             {
                 SendResponse(client, ResponsePacket.Error("Invalid command format"));
                 return;
             }
 
-            string requestId = command.RequestId;
+            string capabilityId;
+            bool isSceneDump;
+            bool isPing;
+            if (!TryMapLegacyCommand(command.Type, out capabilityId, out isSceneDump, out isPing))
+            {
+                SendResponse(client, ResponsePacket.Error(
+                    $"Unknown command type: {command.Type}", command.RequestId));
+                return;
+            }
 
             try
             {
-                ResponsePacket response = ExecuteCommandInternal(command);
-                
-                // Special handling for scene dump to maintain backward compatibility
-                if (command.Type.ToLowerInvariant() == "scene_dump" || 
-                    command.Type.ToLowerInvariant() == "get_scene" || 
-                    command.Type.ToLowerInvariant() == "refresh")
+                // This is the single external execution path. ExecuteCommandInternal remains only
+                // the implementation used after the provider has authorized a capability request.
+                CapabilityResult result = await Capabilities.InvokeAsync(new CapabilityRequest
                 {
-                    var payload = command.GetPayload<RequestSceneDumpPayload>();
-                    bool includeInactive = payload?.IncludeInactive ?? _includeInactive;
-                    _scanner.IncludeInactive = includeInactive;
-                    var sceneDump = _scanner.ScanFullScene();
+                    Id = capabilityId,
+                    Target = "local",
+                    ArgumentsJson = isPing
+                        ? "{}"
+                        : command.Payload?.ToString(Newtonsoft.Json.Formatting.None) ?? "{}",
+                    Context = CreateWebSocketCapabilityContext(client)
+                }, client.ConnectionClosed).ConfigureAwait(true);
+
+                client.ConnectionClosed.ThrowIfCancellationRequested();
+                if (result == null)
+                {
+                    SendResponse(client, ResponsePacket.Error("Capability returned no result.", command.RequestId));
+                    return;
+                }
+
+                if (!result.Success)
+                {
+                    SendResponse(client, ResponsePacket.Error(result.ErrorMessage, command.RequestId));
+                    return;
+                }
+
+                if (isPing)
+                {
+                    // Ping deliberately retains its original tiny response even though it passes
+                    // through a real read-only capability and the same policy pipeline.
+                    SendResponse(client, ResponsePacket.Ok("pong", command.RequestId));
+                    return;
+                }
+
+                JObject output = ParseCapabilityOutput(result.OutputJson);
+                if (isSceneDump)
+                {
+                    // Legacy scene_dump is the documented response-shape exception: unwrap only
+                    // this capability result. No second scan and no broadcast/loopback occur.
+                    SceneDumpPacket sceneDump = CreateLegacySceneDump(output?["data"] as JObject);
+                    if (sceneDump == null)
+                    {
+                        SendResponse(client, ResponsePacket.Error("Scene capability returned an invalid dump.", command.RequestId));
+                        return;
+                    }
                     SendToClient(client, PacketSerializer.Serialize(sceneDump));
+                    return;
                 }
-                else if (command.Type.ToLowerInvariant() == "ping")
-                {
-                    SendResponse(client, ResponsePacket.Ok("pong", requestId));
-                }
-                else
-                {
-                    SendResponse(client, response);
-                }
+
+                SendResponse(client, ResponsePacket.Ok(
+                    output?["message"]?.ToString() ?? "Success",
+                    command.RequestId,
+                    output?["data"] as JObject));
+            }
+            catch (OperationCanceledException) when (client.ConnectionClosed.IsCancellationRequested)
+            {
+                // A disconnected peer cannot observe a response, and queued work must not turn a
+                // transport cancellation into a late success or retryable error.
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[LiveLink] Error processing command '{command.Type}': {ex.Message}\n{ex.StackTrace}");
-                SendResponse(client, ResponsePacket.Error($"Error: {ex.Message}", requestId));
+                SendResponse(client, ResponsePacket.Error($"Error: {ex.Message}", command.RequestId));
             }
+        }
+
+        internal static bool TryMapLegacyCommand(
+            string commandType,
+            out string capabilityId,
+            out bool isSceneDump,
+            out bool isPing)
+        {
+            isSceneDump = false;
+            isPing = false;
+            switch ((commandType ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "spawn": capabilityId = "spawn_object"; break;
+                case "transform":
+                case "move": capabilityId = "transform_object"; break;
+                case "delete":
+                case "destroy": capabilityId = "delete_object"; break;
+                case "rename": capabilityId = "rename_object"; break;
+                case "set_parent":
+                case "reparent": capabilityId = "set_parent"; break;
+                case "set_active": capabilityId = "set_active"; break;
+                case "scene_dump":
+                case "get_scene":
+                case "refresh":
+                    capabilityId = "scene_dump";
+                    isSceneDump = true;
+                    break;
+                case "list_prefabs": capabilityId = "list_spawnable_objects"; break;
+                case "get_view_context": capabilityId = "get_view_context"; break;
+                case "ping":
+                    capabilityId = "read_scene_info";
+                    isPing = true;
+                    break;
+                default: capabilityId = null; return false;
+            }
+            return true;
+        }
+
+        internal LiveLinkMcpProtocolAdapter GetHttpMcpProtocolAdapter()
+        {
+            EnsureInitialized();
+            return _httpMcpAdapter;
+        }
+
+        internal CapabilityCallContext CreateExternalCapabilityContext(
+            CapabilityOrigin origin,
+            string sessionId,
+            string principalId,
+            bool isAuthenticated)
+        {
+            return new CapabilityCallContext
+            {
+                Origin = origin,
+                SessionId = sessionId ?? string.Empty,
+                PrincipalId = string.IsNullOrWhiteSpace(principalId) ? "anonymous" : principalId,
+                IsAuthenticated = isAuthenticated,
+                AllowStateMutation = _allowExternalStateMutations,
+                AllowExternalSideEffects = _allowExternalSideEffects
+            };
+        }
+
+        private CapabilityCallContext CreateWebSocketCapabilityContext(WebSocketConnection client)
+        {
+            return CreateExternalCapabilityContext(
+                CapabilityOrigin.WebSocket,
+                client.Id,
+                client.PrincipalId,
+                client.IsAuthenticated);
+        }
+
+        private static JObject ParseCapabilityOutput(string outputJson)
+        {
+            if (string.IsNullOrWhiteSpace(outputJson)) return null;
+            try { return JObject.Parse(outputJson); }
+            catch { return null; }
+        }
+
+        internal static SceneDumpPacket CreateLegacySceneDump(JObject payload)
+        {
+            if (payload == null) return null;
+            try
+            {
+                return new SceneDumpPacket { Payload = payload.ToObject<SceneDumpPayload>() };
+            }
+            catch { return null; }
         }
 
         internal ResponsePacket ExecuteCommandInternal(CommandPacket command)
@@ -591,11 +956,17 @@ namespace LiveLink
         {
             try
             {
-                var response = await _mcpHandler.HandleRequestAsync(request);
+                using var scope = LiveLinkMcpRequestContext.PushConsumer(
+                    LiveLinkToolConsumer.External, CreateWebSocketCapabilityContext(client));
+                var response = await _webSocketMcpAdapter.HandleRequestAsync(request, client.ConnectionClosed);
                 if (response != null)
                 {
                     SendToClient(client, PacketSerializer.Serialize(response));
                 }
+            }
+            catch (OperationCanceledException) when (client.ConnectionClosed.IsCancellationRequested)
+            {
+                // Disconnection is transport control flow, not a protocol fault.
             }
             catch (Exception ex)
             {
@@ -638,56 +1009,58 @@ namespace LiveLink
                 rotation = new Quaternion(payload.Rotation[0], payload.Rotation[1], payload.Rotation[2], payload.Rotation[3]);
             }
 
-            // Spawn
-            GameObject spawned = Instantiate(prefab, position, rotation);
-
-            // Set name if provided
-            if (!string.IsNullOrEmpty(payload.Name))
+            string uuid = payload.Id;
+            if (string.IsNullOrEmpty(uuid))
             {
-                spawned.name = payload.Name;
+                do { uuid = Guid.NewGuid().ToString("N").Substring(0, 12); }
+                while (_scanner.IsUuidRegistered(uuid));
+            }
+            else if (string.IsNullOrWhiteSpace(uuid) || _scanner.IsUuidRegistered(uuid))
+            {
+                return ResponsePacket.Error("Spawn UUID is blank or already registered.", command.RequestId);
             }
 
-            // Set parent if provided
-            if (!string.IsNullOrEmpty(payload.ParentUUID))
+            GameObject spawned = null;
+            try
             {
-                var parent = _scanner.GetGameObjectByUUID(payload.ParentUUID);
+                spawned = Instantiate(prefab, position, rotation);
+                if (!string.IsNullOrEmpty(payload.Name))
+                    spawned.name = payload.Name;
+
+                GameObject parent = _scanner.GetGameObjectByUUID(payload.ParentUUID);
                 if (parent != null)
-                {
                     spawned.transform.SetParent(parent.transform, true);
+
+                if (payload.Scale != null && payload.Scale.Length >= 3)
+                    spawned.transform.localScale = new Vector3(payload.Scale[0], payload.Scale[1], payload.Scale[2]);
+
+                _scanner.RegisterWithUUID(spawned, uuid);
+                var notification = new ObjectSpawnedPacket
+                {
+                    UUID = uuid,
+                    Prefab = payload.PrefabKey,
+                    Object = CreateSceneObjectDTO(spawned, uuid)
+                };
+                var responseData = new JObject { ["uuid"] = uuid, ["name"] = spawned.name };
+                string message = PacketSerializer.Serialize(notification);
+                _eventTracker?.RecordObjectCreated(spawned);
+                Broadcast(message);
+                return ResponsePacket.Ok("Object spawned", command.RequestId, responseData);
+            }
+            catch (Exception ex)
+            {
+                if (spawned != null)
+                {
+                    _scanner.Unregister(spawned);
+                    if (Application.isPlaying) Destroy(spawned);
+                    else DestroyImmediate(spawned);
                 }
+                Debug.LogError($"[LiveLink] Spawn did not finish: {ex}");
+                ResponsePacket response = ResponsePacket.Error(
+                    "Spawn did not finish; Unity callbacks may already have run.", command.RequestId);
+                response.OutcomeUnknown = true;
+                return response;
             }
-
-            // Register with UUID
-            string uuid = !string.IsNullOrEmpty(payload.Id) ? payload.Id : Guid.NewGuid().ToString("N").Substring(0, 12);
-            _scanner.RegisterWithUUID(spawned, uuid);
-
-            // Apply scale if provided
-            if (payload.Scale != null && payload.Scale.Length >= 3)
-            {
-                spawned.transform.localScale = new Vector3(payload.Scale[0], payload.Scale[1], payload.Scale[2]);
-            }
-
-            Debug.Log($"[LiveLink] Spawned '{prefab.name}' with UUID: {uuid}");
-
-            // Track event
-            _eventTracker?.RecordObjectCreated(spawned);
-
-            // Send notification
-            var notification = new ObjectSpawnedPacket
-            {
-                UUID = uuid,
-                Prefab = payload.PrefabKey,
-                Object = CreateSceneObjectDTO(spawned, uuid)
-            };
-            Broadcast(PacketSerializer.Serialize(notification));
-
-            // Send success response
-            var responseData = new JObject
-            {
-                ["uuid"] = uuid,
-                ["name"] = spawned.name
-            };
-            return ResponsePacket.Ok("Object spawned", command.RequestId, responseData);
         }
 
         private ResponsePacket HandleTransform(CommandPacket command)
@@ -755,7 +1128,12 @@ namespace LiveLink
             // Track event before destruction
             _eventTracker?.RecordObjectDestroyed(obj);
 
-            Destroy(obj);
+            // EditMode tests and editor tooling must not schedule a deferred Destroy,
+            // which Unity rejects in edit mode and leaves the object alive for the test.
+            if (Application.isPlaying)
+                Destroy(obj);
+            else
+                DestroyImmediate(obj);
 
             Debug.Log($"[LiveLink] Deleted object with UUID: {uuid}");
 
@@ -978,7 +1356,7 @@ namespace LiveLink
             if (_useDeltaSync)
             {
                 var syncPacket = _scanner.ScanDelta();
-                if (syncPacket.Objects.Count == 0) return; // No changes
+                if (syncPacket.Objects.Count == 0 && syncPacket.RemovedObjectIds.Count == 0) return; // No changes
                 json = PacketSerializer.Serialize(syncPacket);
             }
             else
@@ -1013,6 +1391,12 @@ namespace LiveLink
 
         #region Helpers
 
+        /// <summary>Sends a packet through the optional websocket transport, if running.</summary>
+        public void BroadcastPacket(string message)
+        {
+            Broadcast(message);
+        }
+
         private void Broadcast(string message)
         {
             if (_debugLogging)
@@ -1029,6 +1413,7 @@ namespace LiveLink
 
         private void SendToClient(WebSocketConnection client, string message)
         {
+            if (client == null || !client.IsConnected || client.ConnectionClosed.IsCancellationRequested) return;
             if (_debugLogging)
             {
                 Debug.Log($"[LiveLink] Sending: {message.Substring(0, Math.Min(100, message.Length))}...");
@@ -1058,7 +1443,7 @@ namespace LiveLink
             // Clean up if needed
         }
 
-        internal SceneObjectDTO CreateSceneObjectDTO(GameObject obj, string uuid)
+        public SceneObjectDTO CreateSceneObjectDTO(GameObject obj, string uuid)
         {
             string parentUuid = null;
             if (obj.transform.parent != null)

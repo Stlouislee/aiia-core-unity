@@ -1,0 +1,2191 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "bom-ref": "pkg:unity/com.livelink.core@2.0.0",
+      "name": "com.livelink.core",
+      "version": "2.0.0"
+    },
+    "tools": [
+      {
+        "vendor": "LiveLink",
+        "name": "Restore-And-Validate-Dependencies.ps1",
+        "version": "1"
+      }
+    ],
+    "properties": [
+      {
+        "name": "livelink.audit.cve",
+        "value": "not-performed"
+      },
+      {
+        "name": "livelink.audit.license",
+        "value": "not-performed"
+      },
+      {
+        "name": "livelink.productionClosure.unresolvedRiskCount",
+        "value": "0"
+      },
+      {
+        "name": "livelink.productionClosure.risksDocument",
+        "value": "DependencyLock/dependency-lock.json#/productionClosureRisks"
+      },
+      {
+        "name": "livelink.scope.production",
+        "value": "Runtime/Plugins/AgentFramework file-backed assemblies"
+      },
+      {
+        "name": "livelink.scope.test",
+        "value": "NuGet packages.lock.json closure for Core/A2A/Security/emitter projects"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Google.Protobuf.dll",
+      "name": "Google.Protobuf",
+      "version": "3.30.2",
+      "purl": "pkg:nuget/Google.Protobuf@3.30.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "80ef9e5732168ca79bf5e89b5a7483f46c891b2a729bbc9f338aeec41232b7bf"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Google.Protobuf.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Google.Protobuf.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "3.30.2.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "a7d26565bac4d604"
+        },
+        {
+          "name": "file.version",
+          "value": "3.30.2.0"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "3.30.2+43e1626812c1b543e56a7bec59dc09eb18248bd2"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "489568"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Agents.AI.Abstractions.dll",
+      "name": "Microsoft.Agents.AI.Abstractions",
+      "version": "1.3.0",
+      "purl": "pkg:nuget/Microsoft.Agents.AI.Abstractions@1.3.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "aaab79fcc7eb6879d245220f814bf4b8cb65480f50dc25efa6748fa705a9a0d9"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Agents.AI.Abstractions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Agents.AI.Abstractions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "1.3.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "f300afd708cefcd3"
+        },
+        {
+          "name": "file.version",
+          "value": "1.3.0.0"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "1.3.0+b084d0461d74ed282e4d5431e9581e9371aece32"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "241976"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Agents.AI.dll",
+      "name": "Microsoft.Agents.AI",
+      "version": "1.3.0",
+      "purl": "pkg:nuget/Microsoft.Agents.AI@1.3.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e0323a4c01d50789818d7a6f27169df47b68baf76c15991bd0073351cb0d2672"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Agents.AI.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Agents.AI.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "1.3.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "f300afd708cefcd3"
+        },
+        {
+          "name": "file.version",
+          "value": "1.3.0.0"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "1.3.0+b084d0461d74ed282e4d5431e9581e9371aece32"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "317240"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Bcl.AsyncInterfaces.dll",
+      "name": "Microsoft.Bcl.AsyncInterfaces",
+      "version": "10.0.6",
+      "purl": "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@10.0.6",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "78d9d934d2b90c0b6dc4c6bf30151649ee94fa85c8ccc47480ab9ddb427361a9"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Bcl.AsyncInterfaces.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Bcl.AsyncInterfaces.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.6"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.626.17701"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.6+47fb725acf5d7094af51aebbb5b7e5c44a3b2a77"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "20792"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Bcl.HashCode.dll",
+      "name": "Microsoft.Bcl.HashCode",
+      "version": "6.0.0",
+      "purl": "pkg:nuget/Microsoft.Bcl.HashCode@6.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "52cc2a8d5041a28e3a535f91ce60bf8891a5148058305f1fb108ad612dbbe00e"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Bcl.HashCode.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Bcl.HashCode.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "6.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "6.0.24.56208"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "6.0.0+d0c2a5a83211e271826172a6b0510c25a52dbd53"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "26920"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Bcl.Memory.dll",
+      "name": "Microsoft.Bcl.Memory",
+      "version": "10.0.4",
+      "purl": "pkg:nuget/Microsoft.Bcl.Memory@10.0.4",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fc858c3f8a6d60f3a455cefc4970255957a40058438de7c50562bd65416a91e4"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Bcl.Memory.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Bcl.Memory.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.4"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.426.12010"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.4+80d3e14f5e08b4888f464e3cd0d0b2445b63ec46"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "74512"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Bcl.Numerics.dll",
+      "name": "Microsoft.Bcl.Numerics",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/Microsoft.Bcl.Numerics@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e5ef0f678c83e758b3ec4e3573433822561e47cd8d6c1a42d03201c56fe5b494"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Bcl.Numerics.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Bcl.Numerics.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.3"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "19768"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.AI.Abstractions.dll",
+      "name": "Microsoft.Extensions.AI.Abstractions",
+      "version": "10.5.0",
+      "purl": "pkg:nuget/Microsoft.Extensions.AI.Abstractions@10.5.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a7d9ed54a8d6d75aecab5c4460ae6b2daf69a33c8519c7b5ae2ba1a97e618e69"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.AI.Abstractions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.AI.Abstractions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.5.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "31bf3856ad364e35"
+        },
+        {
+          "name": "file.version",
+          "value": "10.500.26.21304"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.5.0+958df529b628f62daa615dba271f42e2225d7a97"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "671264"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.AI.dll",
+      "name": "Microsoft.Extensions.AI",
+      "version": "10.5.0",
+      "purl": "pkg:nuget/Microsoft.Extensions.AI@10.5.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2a79fd59a1d09ac8db56d3b782bc276eef22b553d712207c66c0bfd3b4c28ca4"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.AI.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.AI.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.5.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "31bf3856ad364e35"
+        },
+        {
+          "name": "file.version",
+          "value": "10.500.26.21304"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.5.0+958df529b628f62daa615dba271f42e2225d7a97"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "559648"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.AI.OpenAI.dll",
+      "name": "Microsoft.Extensions.AI.OpenAI",
+      "version": "10.3.0",
+      "purl": "pkg:nuget/Microsoft.Extensions.AI.OpenAI@10.3.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "803154e3eebf36682ec5705a4553b4e075a95d64c4e7e493a9cefaf986a6b998"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.AI.OpenAI.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.AI.OpenAI.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.3.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "31bf3856ad364e35"
+        },
+        {
+          "name": "file.version",
+          "value": "10.300.26.10911"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.3.0+1055487872e1fa424d49f70355405796f9c3a8e3"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "217160"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.Caching.Abstractions.dll",
+      "name": "Microsoft.Extensions.Caching.Abstractions",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/Microsoft.Extensions.Caching.Abstractions@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6831eb898ef7d886d12cdab523ed6b5212eae3731e5c97749ab32f59e3519211"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Caching.Abstractions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.Caching.Abstractions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "adb9793829ddae60"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "41736"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.Compliance.Abstractions.dll",
+      "name": "Microsoft.Extensions.Compliance.Abstractions",
+      "version": "10.5.0",
+      "purl": "pkg:nuget/Microsoft.Extensions.Compliance.Abstractions@10.5.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "aeca86a04c6726368efb464c9bb0d144a165fc4e52700f71f1da3b64877c2997"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Compliance.Abstractions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.Compliance.Abstractions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.5.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "31bf3856ad364e35"
+        },
+        {
+          "name": "file.version",
+          "value": "10.500.26.21304"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.5.0+958df529b628f62daa615dba271f42e2225d7a97"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "47688"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.Configuration.Abstractions.dll",
+      "name": "Microsoft.Extensions.Configuration.Abstractions",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "636907558a2633950886b9f97c3732f1e88cf3fc1e31f89c66ab516542f7f289"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Configuration.Abstractions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.Configuration.Abstractions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "adb9793829ddae60"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "32528"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+      "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8dbbc4d07b1fd3f9d6ec9be13c1a619cdc88b5ad0a26392bbff6edeb62e1c942"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.DependencyInjection.Abstractions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.DependencyInjection.Abstractions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "adb9793829ddae60"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "66824"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.Diagnostics.Abstractions.dll",
+      "name": "Microsoft.Extensions.Diagnostics.Abstractions",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/Microsoft.Extensions.Diagnostics.Abstractions@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "903a58dd6f88894366ed9ee8eaa3ef33aa613e8e7b1a616f96e1b1e844ee7337"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Diagnostics.Abstractions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.Diagnostics.Abstractions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "adb9793829ddae60"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "36144"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.FileProviders.Abstractions.dll",
+      "name": "Microsoft.Extensions.FileProviders.Abstractions",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/Microsoft.Extensions.FileProviders.Abstractions@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3e1ba989c4d6c18ed022429d4bd3db182a64964ad5994b52dcd15de8d361447f"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.FileProviders.Abstractions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.FileProviders.Abstractions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "adb9793829ddae60"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "27408"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.Hosting.Abstractions.dll",
+      "name": "Microsoft.Extensions.Hosting.Abstractions",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/Microsoft.Extensions.Hosting.Abstractions@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "657e0036dbc3b118ed2c23564b488a2a7ccdac0e57651e147fa2e75532394326"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Hosting.Abstractions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.Hosting.Abstractions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "adb9793829ddae60"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "59144"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.Logging.Abstractions.dll",
+      "name": "Microsoft.Extensions.Logging.Abstractions",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1fc03424101e21d974b007e1f62d9e27d2c925a7729782d6ace287c0d8cc0cca"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Logging.Abstractions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.Logging.Abstractions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "adb9793829ddae60"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "70456"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.ObjectPool.dll",
+      "name": "Microsoft.Extensions.ObjectPool",
+      "version": "8.0.26",
+      "purl": "pkg:nuget/Microsoft.Extensions.ObjectPool@8.0.26",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "96dfa66bb037f0100e93b57210f6445a65ee24072536144a6efe567b276e341d"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.ObjectPool.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.ObjectPool.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "8.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "adb9793829ddae60"
+        },
+        {
+          "name": "file.version",
+          "value": "8.0.2626.16911"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "8.0.26+829dd6d36442c2bcf83ebfc9d4159b7ecc15c2ff"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "25352"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.Options.dll",
+      "name": "Microsoft.Extensions.Options",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/Microsoft.Extensions.Options@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d54e0869a366a88cdf670493aad096a66009587d821b9157bb1447394718e058"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Options.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.Options.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "adb9793829ddae60"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "70960"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.Primitives.dll",
+      "name": "Microsoft.Extensions.Primitives",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/Microsoft.Extensions.Primitives@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3cc6ae4739180484c58a7a7fb5f6b1b15528301e758da9ecb04db141824e779a"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Primitives.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.Primitives.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "adb9793829ddae60"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "51472"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.Extensions.VectorData.Abstractions.dll",
+      "name": "Microsoft.Extensions.VectorData.Abstractions",
+      "version": "9.7.0",
+      "purl": "pkg:nuget/Microsoft.Extensions.VectorData.Abstractions@9.7.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9d09d2462c1c94130d61c2217c7df75b72a9ae65e7219cfae6d5c2975cada3ee"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.VectorData.Abstractions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.Extensions.VectorData.Abstractions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "9.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "f300afd708cefcd3"
+        },
+        {
+          "name": "file.version",
+          "value": "9.0.0.0"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "1.60.0+dd8244f0283d57cbf3611ff7a5ca5a770d25c2e2"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "87584"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/Microsoft.ML.Tokenizers.dll",
+      "name": "Microsoft.ML.Tokenizers",
+      "version": "3.0.0-preview.26160.2",
+      "purl": "pkg:nuget/Microsoft.ML.Tokenizers@3.0.0-preview.26160.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4ffcb36a59decb0e10bbaaab4938106784df55d8e373463f871a4710055ca229"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/Microsoft.ML.Tokenizers.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "Microsoft.ML.Tokenizers.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "1.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "3.0.26.16002"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "3.0.0-preview.26160.2+def7a4a0341070ae4f2b00ec3062069b7d2307b3"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "264496"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/ModelContextProtocol.Core.dll",
+      "name": "ModelContextProtocol.Core",
+      "version": "1.1.0",
+      "purl": "pkg:nuget/ModelContextProtocol.Core@1.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "26f6316f47cbef7de666912aec7b63449f4a86254e1f40243eff823fc7b97c63"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/ModelContextProtocol.Core.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "ModelContextProtocol.Core.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "1.1.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "1.1.0.0"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "1.1.0+ca040d77ec885fc7ac7649487722adaf33a4fd3f"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "1204736"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/ModelContextProtocol.dll",
+      "name": "ModelContextProtocol",
+      "version": "1.1.0",
+      "purl": "pkg:nuget/ModelContextProtocol@1.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a5694660e8810669f98e35d3561eba820abc17b0342ef8671fcc7f4b7d7c4f2e"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/ModelContextProtocol.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "ModelContextProtocol.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "1.1.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "1.1.0.0"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "1.1.0+ca040d77ec885fc7ac7649487722adaf33a4fd3f"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "111616"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/OpenAI.dll",
+      "name": "OpenAI",
+      "version": "2.8.0",
+      "purl": "pkg:nuget/OpenAI@2.8.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "41faf3baec268dfbe0337d8b9649aad40cda260801eceb22a0c1182db0b8f281"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/OpenAI.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "OpenAI.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "2.8.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "b4187f3e65366280"
+        },
+        {
+          "name": "file.version",
+          "value": "2.8.0.0"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "2.8.0+8639c48b359cb3b6b5b9e072116db68e73954717"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "4335056"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Buffers.dll",
+      "name": "System.Buffers",
+      "version": "4.6.1",
+      "purl": "pkg:nuget/System.Buffers@4.6.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "aa4d023d710b7dab42ccce349491a4f5e2cee51ee858fac5e4856a72f174d433"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Buffers.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Buffers.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "4.0.2.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "4.600.125.16908"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "4.6.1+6b84308c9ad012f53240d72c1d716d7e42546483"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "23832"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.ClientModel.dll",
+      "name": "System.ClientModel",
+      "version": "1.8.1",
+      "purl": "pkg:nuget/System.ClientModel@1.8.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e06d4e659599521f61a41f8d5cdfa055cab3ce1ba12ee2c12fa3d187651e6778"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.ClientModel.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.ClientModel.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "1.8.1.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "92742159e12e44c8"
+        },
+        {
+          "name": "file.version",
+          "value": "1.800.125.56003"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "1.8.1+8009447c9a15f1a8256bf98960fa67217961719d"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "234528"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.ComponentModel.Annotations.dll",
+      "name": "System.ComponentModel.Annotations",
+      "version": "5.0.0",
+      "purl": "pkg:nuget/System.ComponentModel.Annotations@5.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c46069e29ad23fee7f5d2ced736ffea27b0177f82341296d9af6325acf821c69"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.ComponentModel.Annotations.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.ComponentModel.Annotations.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "5.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "b03f5f7f11d50a3a"
+        },
+        {
+          "name": "file.version",
+          "value": "5.0.20.51904"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "5.0.0+cf258a14b70ad9069470a108f13765e0e5988f51"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "89992"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Diagnostics.DiagnosticSource.dll",
+      "name": "System.Diagnostics.DiagnosticSource",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/System.Diagnostics.DiagnosticSource@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9137a2621f11f561d2d70dabc6efdadf1470ae0eab701a74b68cd415b4fbd85c"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Diagnostics.DiagnosticSource.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Diagnostics.DiagnosticSource.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "210232"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.IO.Pipelines.dll",
+      "name": "System.IO.Pipelines",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/System.IO.Pipelines@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e3e406eaddec3c2de15ccd52e200341ad36305431ee3646220fc8db54f4b9d01"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.IO.Pipelines.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.IO.Pipelines.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "85816"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Memory.Data.dll",
+      "name": "System.Memory.Data",
+      "version": "10.0.1",
+      "purl": "pkg:nuget/System.Memory.Data@10.0.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "44c00fe75e4dcebe721beca4f4d0e53f34d853340b2a51b2137cd8fa7b9bf683"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Memory.Data.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Memory.Data.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.1"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.125.57005"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.1+fad253f51b461736dfd3cd9c15977bb7493becef"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "38664"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Memory.dll",
+      "name": "System.Memory",
+      "version": "4.6.3",
+      "purl": "pkg:nuget/System.Memory@4.6.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9052f3b6f64b7b70e54fa417e46027de1320de0713881fccbcb427ecedda287a"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Memory.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Memory.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "4.0.2.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "4.600.325.20307"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "4.6.3+f62ca0009b038cab4725a720f386623a969d73ad"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "145176"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Net.ServerSentEvents.dll",
+      "name": "System.Net.ServerSentEvents",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/System.Net.ServerSentEvents@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7479b34f0b534cf35d9887e79c954df8851c5b571bd4ef6745deada4588f9484"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Net.ServerSentEvents.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Net.ServerSentEvents.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "51512"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Numerics.Tensors.dll",
+      "name": "System.Numerics.Tensors",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/System.Numerics.Tensors@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "df65fdb10f5a436bc8974d25497ece6caa28e14032cc64db524157878b5ed5b4"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Numerics.Tensors.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Numerics.Tensors.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.3"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "98056"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Numerics.Vectors.dll",
+      "name": "System.Numerics.Vectors",
+      "version": "4.6.1",
+      "purl": "pkg:nuget/System.Numerics.Vectors@4.6.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a87fc942c07846ca9b53119dc300a935d67f05578909987d19645f1d02764417"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Numerics.Vectors.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Numerics.Vectors.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "4.1.3.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "b03f5f7f11d50a3a"
+        },
+        {
+          "name": "file.version",
+          "value": "4.600.125.16908"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "4.6.1+6b84308c9ad012f53240d72c1d716d7e42546483"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "159496"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Runtime.CompilerServices.Unsafe.dll",
+      "name": "System.Runtime.CompilerServices.Unsafe",
+      "version": "6.1.2",
+      "purl": "pkg:nuget/System.Runtime.CompilerServices.Unsafe@6.1.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fd67abc4c4af10affbcd42fd68a2a7bc361b26714afe6965d4d0d139459d8297"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Runtime.CompilerServices.Unsafe.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Runtime.CompilerServices.Unsafe.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "6.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "b03f5f7f11d50a3a"
+        },
+        {
+          "name": "file.version",
+          "value": "6.100.225.20307"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "6.1.2+f62ca0009b038cab4725a720f386623a969d73ad"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "19256"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Text.Encodings.Web.dll",
+      "name": "System.Text.Encodings.Web",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/System.Text.Encodings.Web@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "eb0de3e7a54cb63d6756dc7aaf075d9373cc8751ccd841028b5b00f5003e18e8"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Text.Encodings.Web.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Text.Encodings.Web.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "87816"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Text.Json.dll",
+      "name": "System.Text.Json",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/System.Text.Json@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "aaaf02a7f7e612de57d0a58bf44964a398b6768d983c27145d12386d04984a65"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Text.Json.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Text.Json.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "768264"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Threading.Channels.dll",
+      "name": "System.Threading.Channels",
+      "version": "10.0.3",
+      "purl": "pkg:nuget/System.Threading.Channels@10.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cbcc94b2ed3ae0f62682029928bb4a557dd0ffcbf715d9878a804f76761ed541"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Threading.Channels.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Threading.Channels.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "10.0.0.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "10.0.326.7603"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "89872"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "file:Runtime/Plugins/AgentFramework/System.Threading.Tasks.Extensions.dll",
+      "name": "System.Threading.Tasks.Extensions",
+      "version": "4.6.3",
+      "purl": "pkg:nuget/System.Threading.Tasks.Extensions@4.6.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bb1655039bad6141a4739e39793e787545380f8cb59de6c431d1c92a67bd351b"
+        }
+      ],
+      "properties": [
+        {
+          "name": "livelink.path",
+          "value": "Runtime/Plugins/AgentFramework/System.Threading.Tasks.Extensions.dll"
+        },
+        {
+          "name": "livelink.fileName",
+          "value": "System.Threading.Tasks.Extensions.dll"
+        },
+        {
+          "name": "assembly.version",
+          "value": "4.2.1.0"
+        },
+        {
+          "name": "assembly.publicKeyToken",
+          "value": "cc7b13ffcd2ddd51"
+        },
+        {
+          "name": "file.version",
+          "value": "4.600.325.20307"
+        },
+        {
+          "name": "assembly.informationalVersion",
+          "value": "4.6.3+f62ca0009b038cab4725a720f386623a969d73ad"
+        },
+        {
+          "name": "file.byteLength",
+          "value": "27936"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:Microsoft.CodeAnalysis.Analyzers/3.11.0",
+      "name": "Microsoft.CodeAnalysis.Analyzers",
+      "version": "3.11.0",
+      "purl": "pkg:nuget/Microsoft.CodeAnalysis.Analyzers@3.11.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "bff116dd413cfe56c4607a02d90abb011fc39e6be981db4032775f40d9a9b88331fccb68f0be499ee09f74162d82f6a540eb5f3429f115e8f1b91aebcaf513b2"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "v/EW3UE8/lbEYHoC2Qq7AR/DnmvpgdtAMndfQNmpuIMx/Mto8L5JnuCfdBYtgvalQOtfNCnxFejxuRrryvUTsg=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:Microsoft.CodeAnalysis.Common/4.14.0",
+      "name": "Microsoft.CodeAnalysis.Common",
+      "version": "4.14.0",
+      "purl": "pkg:nuget/Microsoft.CodeAnalysis.Common@4.14.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3c2dedbb06589c2fa275a3eea02fc066911dc2bb57eea1699a7adf4248286c62168989868b930246d9799b1e90adf3064292bbf17da57c81286432e0fea9ee1e"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "PC3tuwZYnC+idaPuoC/AZpEdwrtX7qFpmnrfQkgobGIWiYmGi5MCRtl5mx6QrfMGQpK78X2lfIEoZDLg/qnuHg=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:Microsoft.CodeAnalysis.CSharp/4.14.0",
+      "name": "Microsoft.CodeAnalysis.CSharp",
+      "version": "4.14.0",
+      "purl": "pkg:nuget/Microsoft.CodeAnalysis.CSharp@4.14.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "e7af1aeb07138af6ae2216de59c0b07d6c089fb515ecc787101bc5076bb3188a4cd8e849e1e33f159f0a4b4ca13e83719d2a631b3cfbc7b0888d3c61b25a2340"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "568a6wcTivauIhbeWcCwfWwIn7UV7MeHEBvFB2uzGIpM2OhJ4eM/FZ8KS0yhPoNxnSpjGzz7x7CIjTxhslojQA=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:Microsoft.CodeCoverage/17.14.2",
+      "name": "Microsoft.CodeCoverage",
+      "version": "17.14.2",
+      "purl": "pkg:nuget/Microsoft.CodeCoverage@17.14.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0a5519bacdd415abe0337bade2dd1c7c7ed61e0ae173d44fd5509db89a6610676df109fc36c1752313f719a51bdab9cf724d4720ef88612988319c5e7ed09f84"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "ClUZus3UFavgM3ut4t0cfH7WHgrhc9RP1VCduJpmEGdt8Qn8NsF1IxP3GaUb2rnPck1HIO+IYSmIMZxeftCfhA=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:Microsoft.NET.Test.Sdk/17.14.2",
+      "name": "Microsoft.NET.Test.Sdk",
+      "version": "17.14.2",
+      "purl": "pkg:nuget/Microsoft.NET.Test.Sdk@17.14.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4afc0cb5e4b1d6794a60cc76a0a018045433e1e06386ff3641daee41ec9ba7a392961013cd6f292bfc2d0ee00e4a535a7f952717291ac5dffbfdea2c44df64d2"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "SvwMteSx1nlKYMx2oKAYBFQz4eBjhv82QdruQeybp6OSlhATzW8pK/wtDuAOSlNaf5UnFykaxd/7/eosRN9k0g=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:Microsoft.TestPlatform.ObjectModel/17.14.2",
+      "name": "Microsoft.TestPlatform.ObjectModel",
+      "version": "17.14.2",
+      "purl": "pkg:nuget/Microsoft.TestPlatform.ObjectModel@17.14.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "05de85c703109432f0c4fa005132ef2eda6455864ad337ef74c32da31815fb8fa0cd2e2ee256a0d2f776fe16b3648e22fc645dfe61a774cad9593653e65c8877"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "Bd6FxwMQlDLwxPoAUTLvLtpkVYZK0zfvdMMtoxgV+4+gzS4u4lag0vd2/hazZI4i/GRd/mGndMrZWTZT5lyIdw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:Microsoft.TestPlatform.TestHost/17.14.2",
+      "name": "Microsoft.TestPlatform.TestHost",
+      "version": "17.14.2",
+      "purl": "pkg:nuget/Microsoft.TestPlatform.TestHost@17.14.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "71a28069a29caf6624de404ca33a1db9b4c51066c214f6f0e6d177ac1634614e81fe7b88be8e6f5c730f9e3b48c39edd614298549983a529267bff046acb64cf"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "caKAaaKcr2Yk3kBMozodubTFEGbCFPbw5tF3rBY0YU6B/nuIvo5vXHMPnjtIw57dYUKYVJmDpSkme/8Eastkzw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:Newtonsoft.Json/13.0.3",
+      "name": "Newtonsoft.Json",
+      "version": "13.0.3",
+      "purl": "pkg:nuget/Newtonsoft.Json@13.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1eb0b9057765d3420ff73795fb467ce3c4163c0a02afd3f76c311982e23e8242dc04a00ec62c7fb4b1000070be52f0cd3efe1ad9dd7c94e45e1cc39a80f6becd"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:System.Collections.Immutable/8.0.0",
+      "name": "System.Collections.Immutable",
+      "version": "8.0.0",
+      "purl": "pkg:nuget/System.Collections.Immutable@8.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "02eacbe98e410355a8b73944bd56880e9ab3a483ef6279e5771aeef285c9536c85c45532dfea4d5e35ddd7298ef91034aead3ee7dd10f206b3da5dd2afb7e6aa"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "AurL6Y5BA1WotzlEvVaIDpqzpIPvYnnldxru8oXJU2yFxFUy3+pNXjXd1ymO+RA0rq0+590Q8gaz2l3Sr7fmqg=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:System.Collections.Immutable/9.0.0",
+      "name": "System.Collections.Immutable",
+      "version": "9.0.0",
+      "purl": "pkg:nuget/System.Collections.Immutable@9.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "421917525da036b42dbcf9ad0534076f462c52b0e20d0d904b4f586ed4d38928c671fecd06ab586eb1bf044d3acdc04f08a130406cc8bf5dc855d5cd392b9bdb"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "QhkXUl2gNrQtvPmtBTQHb0YsUrDiDQ2QS09YbtTTiSjGcf7NBqtYbrG/BE06zcBPCKEwQGzIv13IVdXNOSub2w=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:System.Reflection.Metadata/8.0.0",
+      "name": "System.Reflection.Metadata",
+      "version": "8.0.0",
+      "purl": "pkg:nuget/System.Reflection.Metadata@8.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a6dbe0ac587b3ef588f1b715a86e6bb00ff0796334f449ed8451d1e520a74ba20df8fe268faac4d650430b853c1cbf7fe7b86d280ab2e0a4376c18fce1c7d8c9"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "ptvgrFh7PvWI8bcVqG5rsA/weWM09EnthFHR5SCnS6IN+P4mj6rE1lBDC4U8HL9/57htKAqy4KQ3bBj84cfYyQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:System.Reflection.Metadata/9.0.0",
+      "name": "System.Reflection.Metadata",
+      "version": "9.0.0",
+      "purl": "pkg:nuget/System.Reflection.Metadata@9.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "00d8aa2eedc3c56f64a25fe13264d66eddf8d78b7d7ed748ba2214ee3f34a24ab663302e7a8d76d0ce38db1935903256b66653a96427ef01c3bcc462a5538439"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "ANiqLu3DxW9kol/hMmTWbt3414t9ftdIuiIU7j80okq2YzAueo120M442xk1kDJWtmZTqWQn7wHDvMRipVOEOQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:xunit.abstractions/2.0.3",
+      "name": "xunit.abstractions",
+      "version": "2.0.3",
+      "purl": "pkg:nuget/xunit.abstractions@2.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a68b7523860ec655a321be639b0bef40d6d3ad9de5250fa35069068d613784414cd25e603a70564be1f7aac7b1ebcb3970ee7683ee38be91b3840b7ee36bf02a"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "pot1I4YOxlWjIb5jmwvvQNbTrZ3lJQ+jUGkGjWE3hEFM0l5gOnBWS+H3qsex68s5cO52g+44vpGzhAt+42vwKg=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:xunit.analyzers/1.18.0",
+      "name": "xunit.analyzers",
+      "version": "1.18.0",
+      "purl": "pkg:nuget/xunit.analyzers@1.18.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3ad14c1cdf32a887183fdc1c548809aead3501f4f18a38c0a950f2fd6790552cab0c2d51cc159e40fced2f8f43376b325d16a1f136277ef934df9b3b2fde4465"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "OtFMHN8yqIcYP9wcVIgJrq01AfTxijjAqVDy/WeQVSyrDC1RzBWeQPztL49DN2syXRah8TYnfvk035s7L95EZQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:xunit.assert/2.9.3",
+      "name": "xunit.assert",
+      "version": "2.9.3",
+      "purl": "pkg:nuget/xunit.assert@2.9.3",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "fcaab6f1f084ecc8ce578d982d5440273445d16984aac99f966d1c7e93231adcd0da5479998563d7f8b463cb8300e2dcce42f7fe302baf07a17cc0f462880c00"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "/Kq28fCE7MjOV42YLVRAJzRF0WmEqsmflm0cfpMjGtzQ2lR5mYVj1/i0Y8uDAOLczkL3/jArrwehfMD0YogMAA=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:xunit.core/2.9.3",
+      "name": "xunit.core",
+      "version": "2.9.3",
+      "purl": "pkg:nuget/xunit.core@2.9.3",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "062004bea1afca67b5f70134c1329d0031fe365a18aa292253499c9e688dc97685f47c87984eacaffdc30b9be706482c59a13ac8fc96b332923d202959d45579"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "BiAEvqGvyme19wE0wTKdADH+NloYqikiU0mcnmiNyXaF9HyHmE6sr/3DC5vnBkgsWaE6yPyWszKSPSApWdRVeQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:xunit.extensibility.core/2.9.3",
+      "name": "xunit.extensibility.core",
+      "version": "2.9.3",
+      "purl": "pkg:nuget/xunit.extensibility.core@2.9.3",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "91fdec8b46139f66bc27c79935bfb3169c1fa32bc8ad0ee2bcd939658039cae624d5b12d31ee03c49d8217faac4609849c3afb3275b59b1ca505a1d3678a84ac"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "kf3si0YTn2a8J8eZNb+zFpwfoyvIrQ7ivNk5ZYA5yuYk1bEtMe4DxJ2CF/qsRgmEnDr7MnW1mxylBaHTZ4qErA=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:xunit.extensibility.execution/2.9.3",
+      "name": "xunit.extensibility.execution",
+      "version": "2.9.3",
+      "purl": "pkg:nuget/xunit.extensibility.execution@2.9.3",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c8c6fabcc112952ac4dd67e3ed5e9c8d0dd2e135dd5e946a61e344237cec5f7d6e4ec18c263130ea80f9179bb57079cca6d8e11040a79994ac3f107a0a16470d"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "yMb6vMESlSrE3Wfj7V6cjQ3S4TXdXpRqYeNEI3zsX31uTsGMJjEw6oD5F5u1cHnMptjhEECnmZSsPxB6ChZHDQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:xunit.runner.visualstudio/2.8.2",
+      "name": "xunit.runner.visualstudio",
+      "version": "2.8.2",
+      "purl": "pkg:nuget/xunit.runner.visualstudio@2.8.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "be6d6d6df5e11668c5314992e0cd09d00497cf7fd4e57bd705ae8339050bddf133e15b7a60f86ff844826abc7a33a0fef6426425864a08dbc931ab35fa755f99"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "vm1tbfXhFmjFMUmS4M0J0ASXz3/U5XvXBa6DOQUL3fEz4Vt6YPhv+ESCarx6M6D+9kJkJYZKCNvJMas1+nVfmQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nuget:xunit/2.9.3",
+      "name": "xunit",
+      "version": "2.9.3",
+      "purl": "pkg:nuget/xunit@2.9.3",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4e55d00629cadf92e938f28702a6cb638c6511e9fd4c169f8ecd15e4a9c0e3066ca102d02628ab091e026c85ef387f0dce45b861e24a3f93ff067ae8766d21f5"
+        }
+      ],
+      "properties": [
+        {
+          "name": "nuget.contentHash.base64",
+          "value": "TlXQBinK35LpOPKHAqbLY4xlEen9TBafjs0V5KnA4wZsoQLQJiirCR4CbIXvOH8NzkW4YeJKP5P/Bnrodm0h9Q=="
+        }
+      ]
+    }
+  ]
+}

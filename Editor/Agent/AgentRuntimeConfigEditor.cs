@@ -32,6 +32,7 @@ namespace LiveLink.Agent.Editor
         private SerializedProperty _apiKey;
         private SerializedProperty _systemInstructions;
         private SerializedProperty _enableLocalLiveLinkMcp;
+        private SerializedProperty _localCapabilityTransport;
         private SerializedProperty _autoStartLocalLiveLinkMcp;
         private SerializedProperty _localHttpTransportMode;
         private SerializedProperty _localConnectionTimeoutSeconds;
@@ -58,6 +59,7 @@ namespace LiveLink.Agent.Editor
             _apiKey = serializedObject.FindProperty("_apiKey");
             _systemInstructions = serializedObject.FindProperty("_systemInstructions");
             _enableLocalLiveLinkMcp = serializedObject.FindProperty("_enableLocalLiveLinkMcp");
+            _localCapabilityTransport = serializedObject.FindProperty("_localCapabilityTransport");
             _autoStartLocalLiveLinkMcp = serializedObject.FindProperty("_autoStartLocalLiveLinkMcp");
             _localHttpTransportMode = serializedObject.FindProperty("_localHttpTransportMode");
             _localConnectionTimeoutSeconds = serializedObject.FindProperty("_localConnectionTimeoutSeconds");
@@ -126,28 +128,33 @@ namespace LiveLink.Agent.Editor
 
         private void DrawLocalLiveLinkSection()
         {
-            EditorGUILayout.LabelField("Local LiveLink MCP", EditorStyles.boldLabel);
-            EditorGUILayout.PropertyField(_enableLocalLiveLinkMcp, new GUIContent("Enable Local LiveLink MCP"));
+            EditorGUILayout.LabelField("Local Unity Capabilities", EditorStyles.boldLabel);
+            EditorGUILayout.PropertyField(_enableLocalLiveLinkMcp, new GUIContent("Enable Local Unity Capabilities"));
 
             if (_enableLocalLiveLinkMcp.boolValue)
             {
-                EditorGUILayout.HelpBox(
-                    "The built-in LiveLink MCP server is intended to be consumed through the /mcp endpoint using Streamable HTTP. " +
-                    "Legacy SSE remains available only for compatibility with older external clients.",
+                EditorGUILayout.PropertyField(_localCapabilityTransport, new GUIContent("Local Capability Transport"));
+                bool inProcess = (AgentLocalCapabilityTransport)_localCapabilityTransport.enumValueIndex == AgentLocalCapabilityTransport.InProcess;
+                EditorGUILayout.HelpBox(inProcess
+                    ? "InProcess invokes the same capability runtime directly. It does not start or require a local MCP HTTP server."
+                    : "LocalMcp is a compatibility transport. Streamable HTTP is recommended; legacy SSE remains only for older clients.",
                     MessageType.Info);
 
-                EditorGUI.indentLevel++;
-                EditorGUILayout.PropertyField(_autoStartLocalLiveLinkMcp, new GUIContent("Auto Start Local MCP"));
-                EditorGUILayout.PropertyField(_localHttpTransportMode, new GUIContent("HTTP Transport Mode"));
-                EditorGUILayout.PropertyField(_localConnectionTimeoutSeconds, new GUIContent("Connection Timeout (Seconds)"));
-                EditorGUILayout.PropertyField(_localReadinessTimeoutSeconds, new GUIContent("Readiness Timeout (Seconds)", "Maximum seconds to wait for the local MCP server health check after auto-starting."));
-                EditorGUI.indentLevel--;
-
-                if ((AgentMcpHttpTransportMode)_localHttpTransportMode.enumValueIndex == AgentMcpHttpTransportMode.Sse)
+                if (!inProcess)
                 {
-                    EditorGUILayout.HelpBox(
-                        "SSE is kept only for backward compatibility. StreamableHttp is the recommended mode for the built-in LiveLink MCP server.",
-                        MessageType.Warning);
+                    EditorGUI.indentLevel++;
+                    EditorGUILayout.PropertyField(_autoStartLocalLiveLinkMcp, new GUIContent("Auto Start Local MCP"));
+                    EditorGUILayout.PropertyField(_localHttpTransportMode, new GUIContent("HTTP Transport Mode"));
+                    EditorGUILayout.PropertyField(_localConnectionTimeoutSeconds, new GUIContent("Connection Timeout (Seconds)"));
+                    EditorGUILayout.PropertyField(_localReadinessTimeoutSeconds, new GUIContent("Readiness Timeout (Seconds)", "Maximum seconds to wait for the local MCP server health check after auto-starting."));
+                    EditorGUI.indentLevel--;
+
+                    if ((AgentMcpHttpTransportMode)_localHttpTransportMode.enumValueIndex == AgentMcpHttpTransportMode.Sse)
+                    {
+                        EditorGUILayout.HelpBox(
+                            "SSE is kept only for backward compatibility. StreamableHttp is recommended for the built-in LiveLink MCP server.",
+                            MessageType.Warning);
+                    }
                 }
             }
         }
@@ -476,6 +483,15 @@ namespace LiveLink.Agent.Editor
             EditorGUILayout.PropertyField(_a2aHostConfig.FindPropertyRelative("_agentVersion"), new GUIContent("Version"));
             EditorGUILayout.PropertyField(_a2aHostConfig.FindPropertyRelative("_enableStreaming"), new GUIContent("Enable Streaming"));
             EditorGUILayout.PropertyField(_a2aHostConfig.FindPropertyRelative("_authToken"), new GUIContent("Auth Token"));
+            SerializedProperty allowExternalMutation = _a2aHostConfig.FindPropertyRelative("_allowExternalMutationTools");
+            EditorGUILayout.PropertyField(allowExternalMutation, new GUIContent("Allow External Mutation Tools"));
+            if (allowExternalMutation.boolValue)
+            {
+                EditorGUILayout.HelpBox(
+                    "External A2A callers can mutate the scene only when this is enabled, the caller is authenticated, " +
+                    "the embedded agent allows mutation, and the LiveLink host allows external state mutations.",
+                    MessageType.Warning);
+            }
             EditorGUILayout.PropertyField(_a2aHostConfig.FindPropertyRelative("_rateLimitPerMinute"), new GUIContent("Rate Limit Per Minute"));
             EditorGUILayout.PropertyField(_a2aHostConfig.FindPropertyRelative("_skills"), new GUIContent("Skills"), true);
             EditorGUI.indentLevel--;

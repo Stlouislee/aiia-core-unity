@@ -1,7 +1,6 @@
 # Embedded Agent Runtime — Technical Documentation
 
-> **Package:** aiia-core-unity (LiveLink)  
-> **Last updated:** 2026-05-05 (updated: aligned with Microsoft Agent Framework, added chat window)  
+> **Package:** aiia-core-unity (LiveLink) 2.0
 > **Audience:** Unity developers integrating AI agents into their applications
 
 ---
@@ -16,8 +15,7 @@
 6. [UI Events Reference](#6-ui-events-reference)
 7. [A2A (Agent-to-Agent) Protocol](#7-a2a-agent-to-agent-protocol)
 8. [Security Considerations](#8-security-considerations)
-9. [Design Issues Found in the Codebase](#9-design-issues-found-in-the-codebase)
-10. [Refactoring Suggestions](#10-refactoring-suggestions)
+9. [Known Limitations](#9-known-limitations)
 
 ---
 
@@ -27,10 +25,13 @@
 
 The **Embedded Agent Runtime** is a Unity component (`EmbeddedAgentRuntime`) that hosts a Microsoft Agent Framework AI agent directly inside a Unity application. It connects the agent to:
 
-1. The **first-party LiveLink MCP server** (scene inspection and editing tools)
+1. The **first-party Unity capability surface** (scene inspection, editing, assets and dynamic tools), called in process by default
 2. Any number of **downstream MCP servers** (user-configured HTTP or Stdio endpoints)
+3. Optional **remote A2A agents** exposed as delegation tools
 
-The agent runs as an asynchronous background task, communicates with the OpenAI chat API, and uses MCP tool-calling to interact with Unity scene data. It exposes UnityEvents so UI code can observe agent responses, errors, status changes, and tool invocations without modifying package internals.
+The agent runs asynchronously, uses an OpenAI-compatible chat backend, and emits UnityEvents so UI code can observe responses, errors, status changes and tool activity without modifying package internals.
+
+The default `InProcess` transport invokes `CapabilityRuntime` directly. It does not start a localhost MCP server, wait for `/health`, create an MCP client or maintain an MCP session. `LocalMcp` remains an explicit compatibility mode.
 
 ### Architecture Diagram
 
@@ -42,33 +43,34 @@ The agent runs as an asynchronous background task, communicates with the OpenAI 
 │  │              EmbeddedAgentRuntime (MonoBehaviour)            │ │
 │  │                                                             │ │
 │  │  AgentRuntimeConfig (ScriptableObject)                      │ │
-│  │    ├── OpenAI model / API key                               │ │
+│  │    ├── API endpoint / model / key resolution                │ │
 │  │    ├── System instructions                                  │ │
-│  │    ├── Local MCP settings                                   │ │
+│  │    ├── Local capability transport                           │ │
 │  │    ├── Persistent chat history settings                     │ │
-│  │    └── Downstream MCP server list                           │ │
+│  │    ├── Downstream MCP server list                           │ │
+│  │    ├── Remote A2A agents                                    │ │
+│  │    └── A2A host configuration                               │ │
 │  │                                                             │ │
-│  │  ┌──────────────┐   ┌──────────────────────────────────┐   │ │
-│  │  │  OpenAI SDK  │   │        MCP Client Layer          │   │ │
-│  │  │  (Chat API)  │   │                                  │   │ │
-│  │  └──────┬───────┘   │  ┌────────────┐ ┌─────────────┐ │   │ │
-│  │         │           │  │ Local MCP  │ │ External MCP│ │   │ │
-│  │         │           │  │ (LiveLink) │ │ (HTTP/Stdio)│ │   │ │
-│  │         │           │  └─────┬──────┘ └──────┬──────┘ │   │ │
-│  │         │           └────────┼───────────────┼────────┘   │ │
-│  │         │                    │               │            │ │
-│  │  ┌──────┴────────────────────┴───────────────┴──────────┐ │ │
-│  │  │              Microsoft Agent Framework               │ │ │
-│  │  │         AIAgent / AgentSession / AITool              │ │ │
-│  │  └──────────────────────────────────────────────────────┘ │ │
+│  │  ┌──────────────────┐   ┌───────────────────────────────┐   │ │
+│  │  │ Chat backend     │   │ Capability / MCP tool layer   │   │ │
+│  │  │ (OpenAI-compat.) │   │                               │   │ │
+│  │  └────────┬─────────┘   │  InProcess → CapabilityRuntime│   │ │
+│  │           │             │  LocalMcp  → loopback MCP      │   │ │
+│  │           │             │  External  → MCP HTTP/Stdio    │   │ │
+│  │           │             │  A2A       → remote agents     │   │ │
+│  │           │             └───────────────┬───────────────┘   │ │
+│  │  ┌────────┴─────────────────────────────┴───────────────┐   │ │
+│  │  │              Microsoft Agent Framework               │   │ │
+│  │  │         AIAgent / AgentSession / AITool              │   │ │
+│  │  └──────────────────────────────────────────────────────┘   │ │
 │  │                                                             │ │
-│  │  Events: OnResponseReceived · OnError · OnStatusChanged    │ │
-│  │          OnToolCall                                        │ │
+│  │  Events: response, delta, error, status, tool call/result,  │ │
+│  │          turn end, connection lost/restored                 │ │
 │  └─────────────────────────────────────────────────────────────┘ │
 │                                                                  │
 │  ┌───────────────────────────┐  ┌──────────────────────────────┐ │
-│  │   LiveLinkManager         │  │  External MCP Servers        │ │
-│  │   (Scene MCP Server)      │  │  (User-configured)           │ │
+│  │   LiveLinkManager         │  │  External MCP servers        │ │
+│  │   CapabilityRuntime       │  │  (user-configured)           │ │
 │  └───────────────────────────┘  └──────────────────────────────┘ │
 └──────────────────────────────────────────────────────────────────┘
 ```
@@ -78,9 +80,12 @@ The agent runs as an asynchronous background task, communicates with the OpenAI 
 | Class | Role |
 |---|---|
 | `EmbeddedAgentRuntime` | MonoBehaviour that owns the lifecycle: initialization, message dispatch, shutdown, event emission |
-| `AgentRuntimeConfig` | ScriptableObject holding all configuration: model, API key, MCP servers, chat history |
+| `AgentRuntimeConfig` | ScriptableObject holding all configuration: backend, local transport, MCP servers, A2A, history |
+| `CapabilityAIFunction` | Adapts a discovered capability to a Microsoft Agent Framework `AITool` without a localhost hop |
+| `AgentLocalCapabilityTransport` | Selects `InProcess` (default) or `LocalMcp` for first-party capabilities |
 | `AgentExternalMcpServerConfig` | Serializable DTO for a single downstream MCP server (HTTP or Stdio) |
-| `AgentMcpClientFactory` | Static factory that creates `McpClient` instances for local and external servers |
+| `A2AHostConfig` / `AgentA2ARemoteConfig` | Host-side and client-side A2A configuration |
+| `AgentMcpClientFactory` | Creates `McpClient` instances for local compatibility and external servers |
 | `AgentMcpConnectionTester` | Editor-safe wrapper for validating downstream MCP connections |
 | `FileChatHistoryProvider` | `ChatHistoryProvider` implementation that persists/restores conversations to disk |
 | `AgentToolNames` | Registry of first-party scene mutation tool names, used for policy gating |
@@ -91,13 +96,16 @@ The agent runs as an asynchronous background task, communicates with the OpenAI 
 ```
 Start()
   └─► InitializeAsync()
-        ├── Resolve API key from environment or asset
-        ├── Resolve LiveLinkManager reference (scene search or serialized)
-        ├── Connect local LiveLink MCP (if enabled)
+        ├── Resolve API key (runtime → credential provider → environment → asset)
+        ├── Resolve LiveLinkManager reference (serialized or scene search)
+        ├── Discover local Unity capabilities
+        │     ├── InProcess: descriptors from CapabilityRuntime (no listener)
+        │     └── LocalMcp: start/wait for the loopback MCP server, then connect
         ├── Connect each enabled downstream MCP server
-        ├── Discover & filter tools from all connected servers
+        ├── Connect remote A2A agents (agent card discovery)
+        ├── Discover & filter tools from all sources
         ├── Build system instructions
-        ├── Create OpenAI ChatClient → AIAgent
+        ├── Create the OpenAI-compatible ChatClient → AIAgent
         ├── Create FileChatHistoryProvider (if persistence enabled)
         ├── Create AgentSession
         └── Set status: "Ready"
@@ -119,7 +127,7 @@ RunStreamingAsync(message)                                     ← Streaming API
   │     ├── TextContent — text deltas
   │     ├── FunctionCallContent — tool calls (name, args, callId)
   │     └── FunctionResultContent — tool results
-  ├── Fire OnToolCall events per FunctionCallContent
+  ├── Fire OnResponseDelta / OnToolCall / OnToolResult
   ├── Fire OnResponseReceived when complete
   └── Release run lock
 
@@ -127,7 +135,8 @@ SendMessageAsync(message)                                      ← Convenience (
   └── Calls RunAsync → returns response.Text
 
 ShutdownAsync()
-  ├── Dispose all MCP client connections
+  ├── Cancel in-flight turns and wait up to the drain timeout
+  ├── Dispose all MCP/A2A client connections
   ├── Clear agent and session references
   └── Set status: "Stopped"
 ```
@@ -138,60 +147,94 @@ ShutdownAsync()
 
 Create a config asset from the Unity menu: **LiveLink > Create Agent Runtime Config**.
 
-### OpenAI Chat Backend
+### Chat backend
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `Agent Name` | `string` | `"LiveLink Agent"` | Logical name for the agent in the Agent Framework. Visible in logs and the agent's self-identification. |
-| `OpenAI Model` | `string` | `"gpt-4o-mini"` | OpenAI model identifier used for reasoning and tool selection. Recommended: `gpt-4o-mini` for cost efficiency, `gpt-4o` for complex scene reasoning. |
-| `Prefer Environment API Key` | `bool` | `true` | When enabled, the runtime reads the API key from an environment variable first, falling back to the asset-stored key only if the env var is empty. **Strongly recommended to keep enabled.** |
+| `Agent Name` | `string` | `"LiveLink Agent"` | Logical name used by the agent runtime. Visible in logs and self-identification. |
+| `API Endpoint` | `string` | `""` | Empty uses the default OpenAI endpoint. Set a custom URL for Azure OpenAI, a local model server or another OpenAI-compatible API. |
+| `Model` | `string` | `"gpt-4o-mini"` | Model identifier used for reasoning and tool selection (for example `gpt-4o-mini`, `deepseek-chat` or a local model name). |
+| `Prefer Environment API Key` | `bool` | `true` | When enabled, the runtime reads the key from a credential provider, then the environment variable, before falling back to the asset value. **Keep enabled.** |
 | `API Key Environment Variable` | `string` | `"OPENAI_API_KEY"` | Name of the environment variable to read. |
-| `Fallback API Key` | `string` | `""` | API key stored directly in the asset. Only used when `Prefer Environment API Key` is on and the env var is missing. **Avoid committing this value to version control.** |
+| `API Key` | `string` | `""` | Asset-stored fallback key. Used only when no runtime key, credential provider value or environment value is available. **Do not commit.** |
 
-### Agent Behavior
+Key resolution order: `SetApiKey(...)` runtime key → `SetCredentialProvider(...)` → environment variable (when preferred) → asset value. `ResolveApiKey()` exposes the result without serializing it.
 
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `System Instructions` | `string` (TextArea) | Pre-written Unity assistant prompt | Injected as the system message. Steers the agent's behavior. Best practice: instruct the agent to inspect the scene via MCP before answering. |
-| `Enable Local LiveLink MCP` | `bool` | `true` | Whether the agent connects to the built-in LiveLink MCP server for scene tools. |
-| `Auto Start Local LiveLink MCP` | `bool` | `true` | If the local MCP server isn't running when the agent initializes, start it automatically. |
-| `Local HTTP Transport Mode` | `AgentMcpHttpTransportMode` | `StreamableHttp` | Transport for the local MCP connection. `StreamableHttp` is recommended; `Sse` is legacy-only. `AutoDetect` lets the SDK negotiate. |
-| `Local Connection Timeout Seconds` | `float` | `15` | Timeout for the local MCP connection handshake. In the Editor, this is clamped to 3–5 seconds for faster iteration. |
-| `Allow Scene Mutation Tools` | `bool` | `true` | Gates write operations (`spawn_object`, `transform_object`, `delete_object`, `rename_object`, `set_parent`, `set_active`). Disable for read-only QA agents. |
-
-### Chat History Persistence
+### Agent behavior and local capabilities
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `Enable Persistent Chat History` | `bool` | `false` | When enabled, chat history is saved to local files and restored across play sessions and restarts. |
-| `Conversation ID` | `string` | `"default"` | Selects which history stream to resume. Use different IDs for separate user profiles or conversation contexts. |
-| `Storage Subdirectory` | `string` | `"LiveLink/AgentHistory"` | Relative path under `Application.persistentDataPath`. Forward slashes are normalized. |
-| `Max Persisted Messages` | `int` | `200` (min: 10) | Caps the number of messages restored from disk. Oldest entries are trimmed first. |
-| `Max File Size (Bytes)` | `int` | `1048576` (1 MB, min: 16384) | Warning threshold. If the history file exceeds this, a warning is logged. Not a hard enforcement—trimming is by message count. |
+| `System Instructions` | `string` (TextArea) | Unity assistant prompt | Injected as the system message. The default asks the agent to inspect the scene before answering. |
+| `Allow Scene Mutation Tools` | `bool` | `true` | Gates first-party write tools (`spawn_object`, `spawn_gltf`, `transform_object`, `delete_object`, `rename_object`, `set_parent`, `set_active`). Applied while the tool list is built; call `ReinitializeAsync` after changing it. |
+| `Enable Local Unity Capabilities` | `bool` | `true` | Serialized property `_enableLocalLiveLinkMcp`, retained for compatibility. Exposes the first-party Unity capability surface to the agent. |
+| `Local Capability Transport` | `AgentLocalCapabilityTransport` | `InProcess` | `InProcess` calls the capability runtime directly. `LocalMcp` uses the loopback MCP compatibility path. |
+| `Auto Start Local MCP` | `bool` | `true` | Applies only to `LocalMcp`: start the local server if it is not running. |
+| `HTTP Transport Mode` | `AgentMcpHttpTransportMode` | `StreamableHttp` | Applies only to `LocalMcp`. `Sse` is accepted in the asset but overridden to `StreamableHttp` with a warning because the legacy SSE path is fragile with the current MCP C# SDK in Unity. |
+| `Connection Timeout (Seconds)` | `float` | `15` | `LocalMcp` handshake timeout. In the Editor it is clamped to 3–5 seconds for faster iteration. |
+| `Readiness Timeout (Seconds)` | `float` | `10` (minimum 3) | `LocalMcp` health-check wait after auto-start. |
 
-### Downstream MCP Servers
+### Chat history persistence
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `Enable Persistent Chat History` | `bool` | `false` | Save history to local files and restore it across play sessions and restarts. |
+| `Conversation ID` | `string` | `"default"` | Selects which history stream to resume. Use different IDs for separate users or contexts. |
+| `Storage Subdirectory` | `string` | `"LiveLink/AgentHistory"` | Relative path under `Application.persistentDataPath`. |
+| `Max Persisted Messages` | `int` | `200` (min 10) | Caps restored history; oldest entries are trimmed first. |
+| `Max File Size (Bytes)` | `int` | `1048576` (min 16384) | Warning threshold for oversized history files. Trimming is by message count, not bytes. |
+
+### Downstream MCP servers
 
 | Field | Type | Description |
 |---|---|---|
-| `External MCP Servers` | `List<AgentExternalMcpServerConfig>` | Array of downstream MCP server configurations. Each entry is independently enabled/disabled. |
+| `External MCP Servers` | `List<AgentExternalMcpServerConfig>` | Downstream MCP server configurations. Each entry is independently enabled. |
 
 Each `AgentExternalMcpServerConfig` entry has:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `Enabled` | `bool` | `true` | Toggle for this server without removing the config. |
-| `Display Name` | `string` | `"External MCP Server"` | Human-readable label shown in logs and the inspector. |
+| `Enabled` | `bool` | `true` | Toggle this server without removing the config. |
+| `Display Name` | `string` | `"External MCP Server"` | Label shown in logs and the inspector. |
 | `Transport Type` | `AgentMcpTransportType` | `Http` | `Http` or `Stdio`. |
-| `Endpoint` | `string` | `""` | URL for HTTP MCP servers (e.g., `http://localhost:9000/mcp`). |
-| `HTTP Transport Mode` | `AgentMcpHttpTransportMode` | `AutoDetect` | `StreamableHttp`, `Sse`, or `AutoDetect`. |
+| `Endpoint` | `string` | `""` | URL for HTTP MCP servers. |
+| `HTTP Transport Mode` | `AgentMcpHttpTransportMode` | `AutoDetect` | `AutoDetect`, `StreamableHttp` or `Sse`. |
 | `Connection Timeout (Seconds)` | `float` | `30` | Handshake timeout. |
-| `Headers` | `List<AgentNamedValue>` | `[]` | HTTP headers (e.g., `Authorization: Bearer ...`). |
+| `Headers` | `List<AgentNamedValue>` | empty | HTTP headers, for example `Authorization: Bearer ...`. |
 | `Command` | `string` | `""` | Executable path for Stdio servers. |
-| `Arguments` | `List<string>` | `[]` | Command-line arguments for the Stdio process. |
+| `Arguments` | `List<string>` | empty | Command-line arguments for the Stdio process. |
 | `Working Directory` | `string` | `""` | Process working directory for Stdio servers. |
-| `Environment Variables` | `List<AgentNamedValue>` | `[]` | Environment entries for the Stdio process. |
-| `Use Tool Allow List` | `bool` | `false` | When enabled, only tools listed in `Allowed Tools` are exposed from this server. |
-| `Allowed Tools` | `List<string>` | `[]` | Tool names to expose when `Use Tool Allow List` is true. Case-insensitive matching. |
+| `Environment Variables` | `List<AgentNamedValue>` | empty | Environment entries for the Stdio process. |
+| `Use Tool Allow List` | `bool` | `false` | Expose only the tools listed in `Allowed Tools`. |
+| `Allowed Tools` | `List<string>` | empty | Case-insensitive tool names to expose when the allow list is enabled. |
+
+### Remote A2A agents
+
+| Field | Default | Description |
+|---|---|---|
+| `Enabled` | `true` | Toggle this peer. |
+| `Display Name` | `"Remote Agent"` | Becomes the delegation tool name with the configured prefix. |
+| `Endpoint` | `""` | Remote agent base URL. |
+| `Auto-Discover via Agent Card` | `true` | Fetch `/.well-known/agent-card.json` on connect. |
+| `Connection Timeout (Seconds)` | `30` | HTTP timeout. |
+| `Headers` | empty | Custom headers such as `Authorization`. |
+| `Enable Streaming` | `true` | Use SSE when the peer supports it. |
+| `Tool Name Prefix` | `ask_` | Prefix for the generated delegation tool. |
+| `Accept Self-Signed Certificates` | `false` | Development/enterprise-CA escape hatch. Do not enable for public endpoints. |
+
+### A2A hosting
+
+| Field | Default | Description |
+|---|---|---|
+| `Enable A2A Hosting` | `false` | Start the A2A host server. |
+| `Port` | `8082` | Listen port (MCP uses `8081`). |
+| `Agent Name` | `"Unity Agent"` | Name shown in the agent card. |
+| `Description` | LiveLink description | Description shown in the agent card. |
+| `Version` | `"1.0.0"` | Agent card version string. |
+| `Enable Streaming` | `true` | Advertise and serve SSE streaming. |
+| `Auth Token` | `""` | Built-in bearer auth. Required for non-loopback hosting unless a custom authenticator is injected. |
+| `Allow External Mutation Tools` | `false` | Enables external A2A mutation only when combined with an authenticated principal, agent mutation permission and LiveLink host external-mutation permission |
+| `Rate Limit Per Minute` | `0` | Per-IP request limit; `0` means unlimited. |
+| `Skills` | empty | Skills exposed in the agent card. |
 
 ---
 
@@ -199,7 +242,7 @@ Each `AgentExternalMcpServerConfig` entry has:
 
 ### Prerequisites
 
-- Unity 2020.3 LTS or newer
+- Unity **6000.2.14f1** or newer in the currently validated line. Desktop/mobile/XR IL2CPP, WebGL and visionOS need their own build and runtime evidence; import/compile alone is not a support claim.
 - An OpenAI API key
 - A scene with a `LiveLinkManager` component (create via **LiveLink > Create Manager**)
 
@@ -211,8 +254,9 @@ Each `AgentExternalMcpServerConfig` entry has:
 
 ### Step 2: Configure API Access
 
-1. Set your `OPENAI_API_KEY` environment variable (recommended) or paste the key into the `Fallback API Key` field.
-2. Choose your model. `gpt-4o-mini` is the default and cost-effective; `gpt-4o` provides stronger reasoning for complex scene analysis.
+1. Set your `OPENAI_API_KEY` environment variable (recommended), inject a credential provider, or paste the key into the `API Key` field.
+2. Choose your model. `gpt-4o-mini` is the default and cost-effective; a stronger model may help with complex scene analysis.
+3. Set `API Endpoint` only when using Azure OpenAI, a local server or another OpenAI-compatible backend.
 
 ### Step 3: Configure System Instructions
 
@@ -231,30 +275,35 @@ Edit the `System Instructions` field. The default prompt tells the agent to insp
 
 ### Step 5: Configure Behavior Toggles
 
-| Toggle | When to enable |
-|---|---|
-| `Auto Initialize` | Agent starts automatically when Play Mode begins. Disable if you want manual control. |
-| `Create Session On Initialize` | Agent session is created during initialization. Disable if you want to create it later. |
-| `Persist Across Scenes` | Runtime survives scene loads via `DontDestroyOnLoad`. Enable for persistent agents. |
+| Toggle | Default | When to enable |
+|---|---|---|
+| `Auto Initialize` | `true` | Agent starts automatically when Play Mode begins. Disable for manual control. |
+| `Create Session On Initialize` | `true` | Agent session is created during initialization. Disable to create it later. |
+| `Persist Across Scenes` | `true` | Runtime survives scene loads via `DontDestroyOnLoad`. |
+| `Turn Timeout Seconds` | `120` | Abandons a `StartTurn` turn after this many seconds; `0` disables the timeout. |
 
 ### Step 6: Wire UI Events (Optional)
 
 In the Inspector's Events section, bind listeners to:
 
-- `OnResponseReceived` — display agent text output
-- `OnError` — show error messages
-- `OnStatusChanged` — update a status indicator
-- `OnToolCall` — log or visualize tool invocations
+- `OnResponseReceived` — final agent text
+- `OnResponseDelta` — incremental text chunks during `StartTurn`
+- `OnError` — error messages
+- `OnStatusChanged` — status indicator updates
+- `OnToolCall` / `OnToolResult` — tool activity
+- `OnTurnEnded` — turn completion, cancellation or failure
+- `OnConnectionLost` / `OnConnectionRestored` — downstream connection state
 
 ### Step 7: Enter Play Mode
 
 If `Auto Initialize` is enabled, the agent will:
 
-1. Connect to the local LiveLink MCP server
+1. Discover local Unity capabilities (in process by default)
 2. Connect to any enabled downstream MCP servers
-3. Discover available tools
-4. Create the agent and session
-5. Set status to "Ready"
+3. Connect any enabled remote A2A agents
+4. Discover available tools
+5. Create the agent and session
+6. Set status to "Ready"
 
 You can also use the Inspector controls at runtime:
 
@@ -288,9 +337,9 @@ Headers:
 
 | Mode | When to use |
 |---|---|
-| `StreamableHttp` | Modern MCP servers. Default and recommended. |
+| `StreamableHttp` | Modern MCP servers; recommended for new configurations. |
 | `Sse` | Legacy servers that only support Server-Sent Events. |
-| `AutoDetect` | Let the MCP C# SDK negotiate automatically. |
+| `AutoDetect` | The asset default; lets the MCP C# SDK negotiate. Set `StreamableHttp` explicitly for predictable production behavior. |
 
 ### Stdio MCP Servers
 
@@ -309,13 +358,13 @@ Environment Variables:
 
 **Platform support:**
 
-| Platform | Supported |
+| Platform | Status |
 |---|---|
-| Unity Editor | ✅ |
-| Windows Standalone | ✅ |
-| macOS Standalone | ✅ |
-| Linux Standalone | ✅ |
-| Android / iOS / WebGL / Consoles | ❌ (throws `PlatformNotSupportedException`) |
+| Unity Editor | Implemented |
+| Windows / macOS / Linux standalone | Implemented for desktop players; the current validation matrix only includes a Windows Mono Player smoke, not a stdio-server smoke |
+| Android / iOS / WebGL / Consoles | Not supported; throws `PlatformNotSupportedException` because the process transport is unavailable |
+
+Stdio entries execute local processes with the privileges of the Unity application. Only configure commands you trust.
 
 ### Tool Allow Lists
 
@@ -413,7 +462,7 @@ If a history file fails to parse, the provider:
 
 ---
 
-## 6. UI Events & Chat Window
+## 6. UI Events Reference
 
 ### 6.1 Play Mode Chat Window
 
@@ -446,7 +495,7 @@ public AgentTextEvent OnResponseReceived; // UnityEvent<string>
 
 - **Payload:** Final text response from the agent.
 - **Thread:** Always dispatched to the Unity main thread.
-- **When:** After a successful `SendMessageAsync` call.
+- **When:** After a turn completes successfully through `SendMessageAsync`, `RunAsync` or `StartTurn`.
 
 **Example:**
 ```csharp
@@ -514,7 +563,7 @@ public AgentToolCallEvent OnToolCall; // UnityEvent<string, string>
 - **Parameter 1:** Tool name (e.g., `"read_scene_hierarchy"`).
 - **Parameter 2:** Serialized JSON parameters (e.g., `{"depth":3}`).
 - **Thread:** Always dispatched to the Unity main thread.
-- **When:** Before each MCP tool invocation. Fires regardless of tool source (local or external).
+- **When:** Before each tool invocation, regardless of whether it comes from a capability, a downstream MCP server or an A2A peer.
 
 **Example:**
 ```csharp
@@ -523,6 +572,44 @@ agentRuntime.OnToolCall.AddListener((toolName, jsonParams) => {
     toolLog.Add($"{toolName}({jsonParams})");
 });
 ```
+
+### OnResponseDelta
+
+```csharp
+public AgentTextEvent OnResponseDelta; // UnityEvent<string>
+```
+
+- **Payload:** One incremental text chunk.
+- **When:** During a `StartTurn` turn when the backend streams text. Not every tool cycle yields a delta.
+
+### OnToolResult
+
+```csharp
+public AgentToolCallEvent OnToolResult; // UnityEvent<string, string>
+```
+
+- **Parameter 1:** Tool name.
+- **Parameter 2:** Serialized result.
+- **When:** A tool returns during a `StartTurn` turn.
+
+### OnTurnEnded
+
+```csharp
+public AgentTextEvent OnTurnEnded; // UnityEvent<string>
+```
+
+- **Payload:** `completed`, `cancelled` or `failed` (the `TurnOutcome*` constants).
+- **When:** Exactly once at the end of every `StartTurn` turn, whatever the outcome. On failure, details are also reported through `OnError`.
+
+### OnConnectionLost / OnConnectionRestored
+
+```csharp
+public AgentTextEvent OnConnectionLost;      // UnityEvent<string>
+public AgentTextEvent OnConnectionRestored;  // UnityEvent<string>
+```
+
+- **Payload:** Server name.
+- **When:** An MCP connection is lost, or restored after a successful reconnect attempt.
 
 ### Subscribing in Code
 
@@ -534,17 +621,23 @@ public class AgentUI : MonoBehaviour
     private void OnEnable()
     {
         _agentRuntime.OnResponseReceived.AddListener(HandleResponse);
+        _agentRuntime.OnResponseDelta.AddListener(HandleDelta);
         _agentRuntime.OnError.AddListener(HandleError);
         _agentRuntime.OnStatusChanged.AddListener(HandleStatus);
         _agentRuntime.OnToolCall.AddListener(HandleToolCall);
+        _agentRuntime.OnToolResult.AddListener(HandleToolResult);
+        _agentRuntime.OnTurnEnded.AddListener(HandleTurnEnded);
     }
 
     private void OnDisable()
     {
         _agentRuntime.OnResponseReceived.RemoveListener(HandleResponse);
+        _agentRuntime.OnResponseDelta.RemoveListener(HandleDelta);
         _agentRuntime.OnError.RemoveListener(HandleError);
         _agentRuntime.OnStatusChanged.RemoveListener(HandleStatus);
         _agentRuntime.OnToolCall.RemoveListener(HandleToolCall);
+        _agentRuntime.OnToolResult.RemoveListener(HandleToolResult);
+        _agentRuntime.OnTurnEnded.RemoveListener(HandleTurnEnded);
     }
 
     private void HandleResponse(string text) { /* update UI */ }
@@ -580,12 +673,12 @@ Add remote agents in `AgentRuntimeConfig > Remote A2A Agents`:
 | `Enabled` | Toggle this agent on/off |
 | `Display Name` | Human-readable name (becomes tool name: `ask_{name}`) |
 | `Endpoint` | Remote agent URL (e.g., `https://openclaw-host`) |
-| `Use Agent Card Discovery` | Fetch `/.well-known/agent-card.json` on connect |
+| `Auto-Discover via Agent Card` | Fetch `/.well-known/agent-card.json` on connect |
 | `Connection Timeout` | HTTP timeout in seconds |
 | `Headers` | Custom headers (e.g., `Authorization: Bearer ...`) |
 | `Enable Streaming` | Use SSE streaming when the remote agent supports it |
-| `Delegate Tool Prefix` | Custom tool name prefix (default: `ask_`) |
-| `Accept Self-Signed Certs` | Trust untrusted SSL certificates |
+| `Tool Name Prefix` | Custom tool name prefix (default: `ask_`) |
+| `Accept Self-Signed Certificates` | Trust untrusted TLS certificates; development/enterprise CA only |
 
 #### How It Works
 
@@ -597,21 +690,15 @@ Add remote agents in `AgentRuntimeConfig > Remote A2A Agents`:
 
 #### SSE Streaming & Reconnection
 
-When streaming is enabled and the remote agent supports it, responses arrive as SSE events. The client automatically reconnects on connection drops with exponential backoff (1s → 2s → 4s, max 3 attempts). This handles:
-
-- Android Doze mode / WiFi sleep
-- Meta Quest headset standby
-- Network switching
+When streaming is enabled and the remote agent supports it, responses arrive as SSE events. The client reconnects on connection drops with bounded backoff and a heartbeat. This helps with transient network interruptions; Android Doze, Quest standby, WiFi switching and long-duration reconnection behavior still require device validation.
 
 #### Platform Notes
 
 | Platform | Status | Notes |
 |----------|--------|-------|
-| Unity Editor | ✅ Full support | Debug logging enabled |
-| Android (IL2CPP) | ✅ Supported | Thread-safe logging, `link.xml` protection |
-| Meta Quest | ✅ Supported | SSE reconnection handles WiFi/Doze |
-| iOS | ✅ Supported | No special configuration needed |
-| WebGL | ⚠️ Limited | SSE streaming may not work due to browser restrictions |
+| Unity 6000.2.14f1 Editor | Package compiled; see validation report | Loopback protocol smoke and .NET contracts have separate evidence |
+| Android / Meta Quest / iOS | Device validation pending | IL2CPP build, stripping and device execution are release gates |
+| WebGL | Browser integration pending | Native TCP listeners are unavailable; a browser/Gateway adapter is required |
 
 ### 7.2 A2A Host Server — Expose Unity Agent
 
@@ -621,13 +708,14 @@ Configure in `AgentRuntimeConfig > A2A Hosting`:
 
 | Field | Description |
 |-------|-------------|
-| `Enabled` | Start the A2A host server |
+| `Enabled` | Start the A2A host server (default off) |
 | `Port` | Listen port (default: 8082, MCP uses 8081) |
 | `Agent Name` | Name shown in agent card |
 | `Agent Description` | Description shown in agent card |
 | `Agent Version` | Version string |
-| `Enable Streaming` | Support SSE streaming responses |
-| `Auth Token` | Optional Bearer token for incoming requests |
+| `Enable Streaming` | Advertise and serve SSE streaming |
+| `Auth Token` | Built-in Bearer authentication; required for non-loopback hosting unless an authenticator is injected |
+| `Allow External Mutation Tools` | Off by default; mutation also requires an authenticated principal and the applicable agent/manager permissions |
 | `Rate Limit Per Minute` | Per-IP rate limit (0 = unlimited) |
 | `Skills` | List of skills exposed in agent card |
 
@@ -635,16 +723,29 @@ Configure in `AgentRuntimeConfig > A2A Hosting`:
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/.well-known/agent-card.json` | Agent discovery (A2A spec) |
-| `POST` | `/a2a` | Send message, receive agent response |
+| `GET` | `/.well-known/agent-card.json` | Agent discovery (A2A v1.0) |
+| `POST` | `/a2a` | JSON-RPC request; synchronous or SSE response |
 | `GET` | `/health` | Health check |
-| `OPTIONS` | `*` | CORS preflight |
+| `OPTIONS` | `/a2a` | CORS preflight |
+
+#### JSON-RPC methods
+
+| Method | Purpose |
+|---|---|
+| `SendMessage` | Send a message and return a task or message |
+| `SendStreamingMessage` | Stream task/message updates as SSE |
+| `GetTask` | Read task state by task ID |
+| `CancelTask` | Request cancellation of a task |
+
+Requests must send `A2A-Version: 1.0`. Unsupported or missing versions return `-32009`. Task identity is scoped to the authenticated principal; a different principal cannot read or cancel another principal's task.
 
 #### Security
 
 - **Bearer Auth**: Set `Auth Token` in config. Incoming requests must include `Authorization: Bearer <token>`.
+- **Non-loopback binding**: rejected at startup unless an authenticator is configured.
 - **Rate Limiting**: Per-IP sliding window (1 minute). Exceeding returns 429.
-- **CORS**: `Access-Control-Allow-Origin: *` on all responses.
+- **Browser Origin**: unlisted origins receive 403 before dispatch. `A2AHostServer.AllowedOrigins` is empty by default.
+- **Request size**: headers are capped at 32 KiB; there is currently no equivalent body-size cap, so deploy behind a Gateway or reverse proxy with a request limit.
 
 ### 7.3 Testing
 
@@ -665,12 +766,13 @@ Tests cover: protocol types (serialization round-trip), client HTTP behavior (mo
 | Practice | Recommendation |
 |---|---|
 | Environment variable | **Preferred.** Keep `Prefer Environment API Key` enabled. Set `OPENAI_API_KEY` in the deployment environment. |
-| Asset-stored key | Use only as a fallback for local development. Never commit to version control. Add the asset to `.gitignore`. |
-| Runtime exposure | The `OpenAIApiKey` property is a public getter on `AgentRuntimeConfig`. Any script with a reference can read it. Consider restricting access if the config asset is shared. |
+| Credential provider | **Preferred for players.** Call `SetCredentialProvider` with a platform credential store; the value takes priority over the environment and asset. |
+| Runtime-injected key | Call `SetApiKey` from a login/secret flow. It has the highest priority and is never serialized. |
+| Asset-stored key | Use only as a fallback for local development. Never commit to version control. Add the asset to `.gitignore`. The public `ApiKey` getter and `ResolveApiKey()` can expose it to any script holding the asset reference. |
 
 ### Mutation Tool Gating
 
-The `Allow Scene Mutation Tools` flag on `AgentRuntimeConfig` controls whether write-capable MCP tools are exposed to the agent:
+The `Allow Scene Mutation Tools` flag on `AgentRuntimeConfig` controls whether first-party write tools are exposed to the agent:
 
 **Blocked tools when disabled:**
 - `spawn_object`
@@ -684,14 +786,17 @@ The `Allow Scene Mutation Tools` flag on `AgentRuntimeConfig` controls whether w
 **Use cases:**
 - **Read-only QA agents:** Disable mutation to prevent the agent from modifying the scene.
 - **Level design assistants:** Enable mutation to allow the agent to spawn and arrange objects.
-- **External MCP servers:** Mutation gating applies only to the local LiveLink server. External servers are controlled by their own tool allow lists.
+- **Downstream MCP servers:** This flag applies only to first-party Unity capabilities. External servers are controlled by their own tool allow lists.
+- **A2A turns:** External callers are additionally read-only unless `A2AHostConfig.AllowExternalMutationTools` is enabled **and** the Unity host also allows external mutation. The A2A flag cannot widen host policy by itself.
+
+Changing `Allow Scene Mutation Tools` takes effect after `ReinitializeAsync`, because the tool list is built during initialization.
 
 ### Downstream MCP Server Trust
 
 - Downstream MCP servers run with the same privileges as the Unity application.
 - Stdio servers execute local processes — only configure commands you trust.
 - HTTP headers (including auth tokens) are stored in the config asset. Protect the asset accordingly.
-- The `X-LiveLink-Consumer: embedded-agent` header is automatically added for the local LiveLink MCP client, allowing server-side policy differentiation.
+- Embedded-agent identity comes from the trusted in-process context, not from `X-LiveLink-Consumer`; custom headers must never grant elevated capability permissions. `LocalMcp` remains only as an explicit legacy transport.
 
 ### Chat History on Disk
 
@@ -708,282 +813,71 @@ The `Allow Scene Mutation Tools` flag on `AgentRuntimeConfig` controls whether w
 
 ---
 
-## 9. Design Issues Found in the Codebase
+## 9. Known Limitations
 
-### 8.1 Fire-and-Forget Initialization from `Start()`
+The previous design-issue and refactoring lists described pre-2.0 code. They have been removed rather than kept as a stale bug list. The observable limitations below are the ones that remain relevant to integrators.
 
-```csharp
-private void Start()
-{
-    if (_autoInitialize)
-    {
-        RunBackgroundTask(() => InitializeAsync());
-    }
-}
-```
+### Local capability transport
 
-`RunBackgroundTask` swallows exceptions (they're logged but not rethrown). If initialization fails, the component silently enters a broken state — `_isInitialized` stays `false`, but there's no retry mechanism or clear signal to the caller. The `OnError` event fires, but only if the caller subscribed before `Start()`.
+- `InProcess` is the default and has no listener, health probe, MCP session or HTTP timeout. The legacy timeout settings do not apply to it.
+- `LocalMcp` still depends on the loopback MCP server. `Auto Start Local MCP` and `Readiness Timeout` apply only to that mode.
+- Selecting `Sse` for the local transport is overridden to `StreamableHttp` with a warning. Use the default instead of relying on legacy SSE.
+- In the Unity Editor, the local MCP connection timeout is clamped to 3–5 seconds for iteration speed; players use the configured value.
+- `Allow Scene Mutation Tools` and the local transport are applied while the tool list is built. Call `ReinitializeAsync` after changing them.
 
-**Impact:** Silent failures in production. No automatic recovery.
+### A2A
 
-### 8.2 `SemaphoreSlim` Not Disposed
+- The built-in host supports a single bearer token or a custom authenticator. It is not a multi-tenant identity or authorization service.
+- Hosting is loopback-only by default; non-loopback binding requires authentication and should sit behind TLS.
+- Task state is in memory. Tasks do not survive domain reloads, scene teardown or process restart.
+- Push-notification configuration methods are not implemented.
+- HTTP headers are bounded, but the current request reader does not enforce a body-size limit. Put a request limit in a Gateway or reverse proxy.
+- Remote-delegation reconnection is bounded. Do not assume seamless recovery from long device suspension without device validation.
+- `Accept Self-Signed Certificates` disables normal certificate validation for that peer. Restrict it to development or a controlled enterprise CA.
+- A2A turns are read-only for external principals by default. `A2AHostConfig.AllowExternalMutationTools` does not override the Unity host's external mutation policy.
 
-`_initializationLock` and `_runLock` are created as `readonly` fields but never disposed. While `SemaphoreSlim` doesn't hold unmanaged resources (unlike `Mutex`), this is technically a resource leak and inconsistent with the `IDisposable` pattern the code follows for MCP clients.
+### Platform and deployment
 
-### 8.3 `ShutdownAsync()` in `OnDestroy()` Is Fire-and-Forget
+- Native inbound listeners are unavailable in WebGL. In-process capabilities work, but remote access needs a browser-compatible outbound adapter.
+- Android/Quest, iOS, visionOS, Windows IL2CPP, macOS and Linux have not passed build-and-run validation in the current evidence set.
+- Stdio downstream servers are intended for the Editor and desktop players; mobile/console process hosting is not validated.
+- There is no bundled production Gateway, service discovery or load balancer.
+- The official Unity EditMode suite passes 31/31 on the local Unity 6000.2.14f1 installation. IL2CPP and physical-device behavior remain separate gates.
 
-```csharp
-private void OnDestroy()
-{
-    _ = ShutdownAsync();
-}
-```
+### Data and history
 
-`OnDestroy` runs on the main thread during scene teardown. `ShutdownAsync` disposes MCP clients asynchronously. If the Unity application is quitting, the background tasks may not complete, potentially leaving connections open. There's no `Application.quitting` hook or synchronous fallback.
+- Persistent history is plain JSON under `Application.persistentDataPath`. It can contain sensitive conversation data; encrypt the directory or disable persistence where appropriate.
+- `Conversation ID` selects a file stream. It is not an authenticated tenant boundary. Use explicit session IDs at the runtime API when callers must be isolated.
+- The maximum file size is a warning threshold; trimming is by message count.
+- Corrupt history files are renamed rather than deleted.
 
-### 8.4 SSE Transport Silently Overridden
+### Tools and trust
 
-```csharp
-private AgentMcpHttpTransportMode GetEffectiveLocalTransportMode()
-{
-    if (_config.LocalHttpTransportMode == AgentMcpHttpTransportMode.Sse)
-    {
-        Debug.LogWarning("...");
-        return AgentMcpHttpTransportMode.StreamableHttp;
-    }
-    return _config.LocalHttpTransportMode;
-}
-```
-
-If a user explicitly selects `Sse` in the Inspector, the runtime silently overrides it to `StreamableHttp` with only a log warning. This violates the principle of least surprise — the Inspector shows `Sse` but the runtime uses `StreamableHttp`. Either remove the `Sse` option from the local transport dropdown or honor the user's choice.
-
-### 8.5 `_isInitialized` Not Volatile or Locked
-
-`_isInitialized` is a plain `bool` read from multiple threads (e.g., `SendMessageAsync` checks it, `InitializeAsync` sets it). While the initialization semaphore protects the write path, the read in `SendMessageAsync`:
-
-```csharp
-if (!_isInitialized)
-{
-    await InitializeAsync(cancellationToken).ConfigureAwait(false);
-}
-```
-
-...is not inside the semaphore. A race between two concurrent `SendMessageAsync` calls could cause double initialization. The `_runLock` protects the message path but not the initialization check itself.
-
-### 8.6 `FindObjectOfType` on Background Thread
-
-```csharp
-private async Task ResolveLiveLinkManagerReferenceAsync(CancellationToken cancellationToken)
-{
-    // ...
-    DispatchToMainThread(() =>
-    {
-        try { tcs.TrySetResult(FindLiveLinkManagerInScene()); }
-        catch (Exception ex) { tcs.TrySetException(ex); }
-    });
-    // ...
-}
-```
-
-This correctly dispatches to the main thread, but if no `LiveLinkManager` exists, `FindLiveLinkManagerInScene()` returns `null`. The code continues with `_liveLinkManager == null` and later throws a clear exception, but the `TaskCompletionSource` approach is over-engineered for what could be a simple null check with a descriptive error.
-
-### 8.7 Editor Timeout Clamping Is Hidden
-
-```csharp
-private float GetEffectiveLocalConnectionTimeoutSeconds()
-{
-    float configuredTimeout = Mathf.Max(1f, _config.LocalConnectionTimeoutSeconds);
-#if UNITY_EDITOR
-    float effectiveTimeout = Mathf.Clamp(configuredTimeout, 3f, 5f);
-    // ...
-```
-
-The Editor silently clamps the timeout to 3–5 seconds regardless of what the user configured. This is only logged at `Debug.Log` level and not reflected in the Inspector. A user setting 30 seconds will see 30 in the Inspector but get 5 in practice.
-
-### 8.8 `ProbeLocalServerHealthAsync` Uses Obsolete `HttpWebRequest`
-
-```csharp
-private static async Task<bool> ProbeLocalServerHealthAsync(Uri healthUri)
-{
-    HttpWebRequest request = WebRequest.CreateHttp(healthUri);
-    // ...
-}
-```
-
-`HttpWebRequest` is obsolete in .NET 6+. While Unity uses .NET Standard 2.1 where it's still available, using `HttpClient` would be more consistent with the rest of the codebase and avoid future deprecation warnings.
-
-### 8.9 ~~No Streaming Support~~ ✅ Fixed
-
-`RunStreamingAsync` now returns `IAsyncEnumerable<AgentResponseUpdate>` with typed content items (`TextContent`, `FunctionCallContent`, `FunctionResultContent`). The chat window uses this for real-time streaming display. `SendMessageAsync` remains as a convenience wrapper for backward compatibility.
-
-### 8.10 `ToolCallNotifyingFunction` Serializes Arguments Twice
-
-The `WrapToolForEvent` method wraps every tool in a `ToolCallNotifyingFunction` that serializes arguments to JSON for the `OnToolCall` event, then the underlying function executes normally. For tools with complex argument structures, this adds unnecessary serialization overhead on the hot path.
-
----
-
-## 10. Refactoring Suggestions
-
-### 9.1 Add Retry Logic for Initialization
-
-Replace the fire-and-forget pattern with exponential backoff:
-
-```csharp
-private async Task InitializeWithRetryAsync(int maxRetries = 3)
-{
-    for (int attempt = 0; attempt < maxRetries; attempt++)
-    {
-        try
-        {
-            await InitializeAsync().ConfigureAwait(false);
-            return;
-        }
-        catch (Exception ex) when (attempt < maxRetries - 1)
-        {
-            Debug.LogWarning($"[LiveLink-Agent] Init attempt {attempt + 1} failed: {ex.Message}. Retrying...");
-            await Task.Delay(1000 * (int)Math.Pow(2, attempt)).ConfigureAwait(false);
-        }
-    }
-}
-```
-
-### 9.2 Make `_isInitialized` Thread-Safe
-
-Use `Volatile.Read` / `Volatile.Write` or wrap the flag in a lock:
-
-```csharp
-private volatile bool _isInitialized;
-```
-
-Or better, remove the separate flag and use the semaphore state as the source of truth.
-
-### 9.3 Add `CancellationToken` Support to the Component
-
-Expose a `CancellationTokenSource` that's cancelled on `OnDestroy()`:
-
-```csharp
-private CancellationTokenSource _lifetimeCts;
-
-private void Awake()
-{
-    _lifetimeCts = new CancellationTokenSource();
-    // ...
-}
-
-private void OnDestroy()
-{
-    _lifetimeCts.Cancel();
-    ShutdownAsync().GetAwaiter().GetResult(); // or synchronous cleanup
-}
-```
-
-### 9.4 Consolidate Transport Mode Handling
-
-Remove the silent SSE override. Instead, either:
-
-- Remove `Sse` from the `LocalHttpTransportMode` enum values shown in the Inspector (use an `[InspectorOnly]` attribute or custom property drawer), or
-- Honor the user's choice and document the known issues with SSE in Unity.
-
-### 9.5 Replace `HttpWebRequest` with `HttpClient`
-
-```csharp
-private static readonly HttpClient _healthClient = new HttpClient { Timeout = TimeSpan.FromMilliseconds(500) };
-
-private static async Task<bool> ProbeLocalServerHealthAsync(Uri healthUri)
-{
-    HttpResponseMessage response = await _healthClient.GetAsync(healthUri).ConfigureAwait(false);
-    return response.IsSuccessStatusCode;
-}
-```
-
-### 9.6 Add Streaming Response Support
-
-Expose a streaming callback for incremental responses:
-
-```csharp
-public AgentTextEvent OnResponseChunk; // fired per chunk during streaming
-
-// In SendMessageAsync:
-await foreach (var chunk in _agent.RunStreamingAsync(message, _session))
-{
-    DispatchToMainThread(() => OnResponseChunk.Invoke(chunk.Text));
-}
-```
-
-This requires the Microsoft Agent Framework to support streaming, but the architecture should be prepared for it.
-
-### 9.7 Extract Health Check and Readiness Logic
-
-The health probe and readiness wait logic in `EmbeddedAgentRuntime` (20+ lines) should be extracted into a reusable helper:
-
-```csharp
-internal static class ServerReadiness
-{
-    public static async Task WaitForHealthAsync(Uri healthUri, TimeSpan timeout, CancellationToken ct) { ... }
-}
-```
-
-This improves testability and allows reuse in the Editor connection tester.
-
-### 9.8 Use `IAsyncDisposable` for the Runtime
-
-Implement `IAsyncDisposable` so callers can properly await cleanup:
-
-```csharp
-public sealed class EmbeddedAgentRuntime : MonoBehaviour, IAsyncDisposable
-{
-    public async ValueTask DisposeAsync()
-    {
-        await ShutdownAsync().ConfigureAwait(false);
-        _initializationLock.Dispose();
-        _runLock.Dispose();
-    }
-}
-```
-
-### 9.9 Add Inspector Validation
-
-Add `OnValidate()` to `AgentRuntimeConfig` to warn about common misconfigurations:
-
-```csharp
-private void OnValidate()
-{
-    if (_preferEnvironmentApiKey && string.IsNullOrEmpty(_openAIApiKeyEnvironmentVariable))
-    {
-        Debug.LogWarning("AgentRuntimeConfig: Prefer Environment API Key is enabled but no environment variable name is set.");
-    }
-    if (_maxPersistedMessages < 10) _maxPersistedMessages = 10;
-    if (_maxHistoryFileSizeBytes < 16384) _maxHistoryFileSizeBytes = 16384;
-}
-```
-
-### 9.10 Unify `SubmitMessage` and `SendMessage`
-
-The component exposes both `SubmitMessage(string)` and `SendMessage(string)` (which shadows `MonoBehaviour.SendMessage`). This is confusing:
-
-```csharp
-public void SubmitMessage(string message) { _ = SendMessageAsync(message); }
-public new void SendMessage(string message) { SubmitMessage(message); }
-```
-
-Remove the `SendMessage` overload entirely to avoid shadowing the base class method. Use `SubmitMessage` as the sole fire-and-forget API.
+- Downstream MCP servers run with the privileges of the Unity application. Stdio entries execute local processes.
+- Header and environment values in the config asset can contain secrets. Protect the asset and prefer runtime credential injection.
+- Dynamic tools retain reflection and manifest paths alongside generated invokers. Only the generated path is AOT-oriented; passing .NET tests does not prove IL2CPP correctness.
+- Unclassified downstream or delegation tools are denied to restricted A2A turns because they may have side effects.
 
 ---
 
 ## Appendix: File Inventory
 
-| File | Lines | Purpose |
-|---|---|---|
-| `Runtime/Agent/EmbeddedAgentRuntime.cs` | ~650 | Core runtime component |
-| `Runtime/Agent/AgentRuntimeConfig.cs` | ~110 | Configuration ScriptableObject |
-| `Runtime/Agent/AgentExternalMcpServerConfig.cs` | ~80 | Downstream MCP server DTO |
-| `Runtime/Agent/AgentMcpClientFactory.cs` | ~180 | MCP client creation factory |
-| `Runtime/Agent/AgentMcpConnectionTester.cs` | ~15 | Editor connection test wrapper |
-| `Runtime/Agent/AgentMcpConnectionTestResult.cs` | ~15 | Connection test result DTO |
-| `Runtime/Agent/FileChatHistoryProvider.cs` | ~280 | Persistent chat history |
-| `Runtime/Agent/AgentToolNames.cs` | ~25 | Mutation tool name registry |
-| `Runtime/Agent/AgentNamedValue.cs` | ~20 | Serializable key/value pair |
-| `Runtime/Agent/AgentMcpTransportType.cs` | ~10 | Transport type enum |
-| `Runtime/Agent/AgentMcpHttpTransportMode.cs` | ~12 | HTTP transport mode enum |
-| `Editor/Agent/EmbeddedAgentRuntimeEditor.cs` | ~140 | Runtime component Inspector |
-| `Editor/Agent/AgentRuntimeConfigEditor.cs` | ~250 | Config asset Inspector |
+| File | Purpose |
+|---|---|
+| `Runtime/Agent/EmbeddedAgentRuntime.cs` | Core runtime component and UnityEvents |
+| `Runtime/Agent/AgentRuntimeConfig.cs` | Configuration ScriptableObject |
+| `Runtime/Agent/AgentLocalCapabilityTransport.cs` | `InProcess` / `LocalMcp` selector |
+| `Runtime/Agent/CapabilityAIFunction.cs` | Capability-to-`AITool` adapter |
+| `Runtime/Agent/AgentExternalMcpServerConfig.cs` | Downstream MCP server DTO |
+| `Runtime/Agent/A2A/AgentA2ARemoteConfig.cs` | Remote A2A peer configuration |
+| `Runtime/Agent/A2A/A2AHostConfig.cs` | A2A host configuration |
+| `Runtime/Agent/AgentMcpClientFactory.cs` | MCP client creation factory |
+| `Runtime/Agent/AgentMcpConnectionTester.cs` | Editor connection test wrapper |
+| `Runtime/Agent/AgentMcpConnectionTestResult.cs` | Connection test result DTO |
+| `Runtime/Agent/FileChatHistoryProvider.cs` | Persistent chat history |
+| `Runtime/Agent/AgentToolNames.cs` | Mutation tool name registry |
+| `Runtime/Agent/AgentNamedValue.cs` | Serializable key/value pair |
+| `Runtime/Agent/AgentMcpTransportType.cs` | Transport type enum |
+| `Runtime/Agent/AgentMcpHttpTransportMode.cs` | HTTP transport mode enum |
+| `Editor/Agent/EmbeddedAgentRuntimeEditor.cs` | Runtime component Inspector |
+| `Editor/Agent/AgentRuntimeConfigEditor.cs` | Config asset Inspector |

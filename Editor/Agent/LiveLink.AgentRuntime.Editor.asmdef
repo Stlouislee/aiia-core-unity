@@ -3,7 +3,8 @@
     "rootNamespace": "LiveLink.Agent.Editor",
     "references": [
         "LiveLink",
-        "LiveLink.AgentRuntime"
+        "LiveLink.AgentRuntime",
+        "AIIA.Core"
     ],
     "includePlatforms": [
         "Editor"

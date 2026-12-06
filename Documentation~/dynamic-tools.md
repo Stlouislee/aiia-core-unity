@@ -1,6 +1,6 @@
 # LiveLink Dynamic Tool System
 
-> **Package:** `aiia-core-unity` (LiveLink)  
+> **Package:** `aiia-core-unity` (LiveLink)
 > **Namespace:** `LiveLink.Tools`
 
 ## Table of Contents
@@ -12,8 +12,7 @@
 5. [Tool Exposure Policy](#tool-exposure-policy)
 6. [Creating Custom Tools: Step-by-Step](#creating-custom-tools-step-by-step)
 7. [Tool Metadata Reference](#tool-metadata-reference)
-8. [Design Issues](#design-issues)
-9. [Refactoring Suggestions](#refactoring-suggestions)
+8. [AOT and Current Limitations](#aot-and-current-limitations)
 
 ---
 
@@ -86,7 +85,23 @@ public sealed class LiveLinkToolParameterAttribute : Attribute
 | `Description` | `string` | `""` | Parameter description in the tool's input schema |
 | `Required` | `bool` | `false` | Whether the parameter is mandatory |
 
-> **Note:** If `[LiveLinkToolParameter]` is omitted, the C# parameter name is used as-is and the description is empty. The `Required` flag defaults to `true` for non-nullable value types without defaults, regardless of the attribute.
+> **Note:** If `[LiveLinkToolParameter]` is omitted, the C# parameter name is used as-is and the description is empty.
+
+**Required-by-convention rule** — `LiveLinkToolParameterRules.IsRequiredByConvention`, shared by all three discovery paths:
+
+A parameter is listed in the schema's `required[]` unless it declares a default value or is an explicitly nullable value type (`T?`). `Required = true` on the attribute forces the flag on; `Required = false` simply defers to the convention.
+
+This means reference-typed parameters — `string`, arrays, `List<T>`, POCOs — **are required**. To make one optional, give it a default value:
+
+```csharp
+[LiveLinkTool("find_object")]
+public static string FindObject(
+    string name,                // required
+    string tag = null,          // optional (has a default)
+    int? maxResults = null)     // optional (nullable value type)
+```
+
+> **Changed in 2.0.0:** reference types used to be treated as optional and were silently bound to `null` when the model omitted them, producing a `NullReferenceException` inside the tool instead of an argument error the model could correct. Tools that relied on the old behaviour must declare explicit defaults. Rebuild the tool cache (`LiveLink > Rebuild Tool Cache`) so cached schemas pick up the new rule.
 
 ### Visibility enum
 
@@ -168,6 +183,17 @@ Runtime reflection scanning (`Assembly.GetTypes()` → `GetMethods()` → `GetCu
 3. It computes file-timestamp hashes for each scanned assembly to detect staleness.
 4. The result is written to `Assets/LiveLink/Resources/LiveLinkToolCache.asset`.
 
+### Build-time direct invocation (AOT path)
+
+`LiveLink > Rebuild Tool Cache` also emits `Assets/LiveLink/Generated/LiveLinkGeneratedTools.g.cs` with explicit typed invocations and metadata. Generated bootstraps register before the first scene load, and the registry consumes them before considering cache or Reflection fallback.
+
+- Public static accessible methods can be generated with schema and JSON parameter binding, including synchronous, `Task`, `Task<T>`, `ValueTask`, `ValueTask<T>` and `void` returns.
+- Private/internal, instance, open-generic, `ref`/`out`, inaccessible parameter types and unsupported return methods produce explicit warnings. Editor/non-IL2CPP uses the controlled cache/Reflection fallback; IL2CPP uses generated direct invocations for attribute-discovered tools.
+- Before building, switch the Editor to the Player target (for batch installs use `-buildTarget`, for example `-buildTarget WebGL`). The build gate rejects a mismatched Editor target because discovery otherwise inspects assemblies compiled with the wrong platform defines.
+- Generated registrations reset at Unity subsystem registration and bootstrap again before scene load. A Mono Player with generated tools can fill gaps from its cache; unrestricted runtime assembly scans are reserved for the fallback without generated registrations.
+- The generated `Assembly-CSharp` code must reference the declaring tool assembly. Custom JSON argument DTOs may still need `[Preserve]` or linker metadata.
+- Rebuild generated source after changing tool signatures or generated-code assembly dependencies. The build preprocessor invokes the same generator.
+
 ### Staleness Detection
 
 `LiveLinkToolCacheAsset.IsStale` compares the current assembly file timestamps against the stored hashes. If any assembly has been recompiled, the cache is considered stale and the registry falls back to runtime reflection.
@@ -176,11 +202,11 @@ Runtime reflection scanning (`Assembly.GetTypes()` → `GetMethods()` → `GetCu
 
 ```
 LiveLinkToolRegistry.Rebuild()
-  ├─ if cacheAsset != null && !cacheAsset.IsStale
-  │    └─ LoadFromCache(cacheAsset)  → resolve MethodInfos from cached assembly/type/method names
-  └─ else
-       └─ ScanAssembliesForAttributes(assemblyAllowList)  → full reflection scan
-  └─ always: merge manifest-based tools
+  ├─ LoadGeneratedRegistrations() → typed direct invocations (preferred)
+  ├─ Editor / non-IL2CPP only:
+  │    ├─ cacheAsset valid → load fallback descriptors and resolve MethodInfos
+  │    └─ otherwise → full reflection scan for unsupported/unregistered methods
+  └─ always: merge manifest-based tools (controlled reflection fallback)
 ```
 
 ### Cache Asset Structure
@@ -227,7 +253,7 @@ public enum LiveLinkToolConsumer
 }
 ```
 
-The embedded agent's local MCP client sends the header `X-LiveLink-Consumer: embedded-agent`, which the server uses to set the `AsyncLocal` consumer context via `LiveLinkMcpRequestContext.PushConsumer()`.
+The embedded agent now invokes `LiveLinkManager.Capabilities` in-process with a trusted host-created context; no local HTTP server or `McpClient` is required. Network MCP/WebSocket callers are treated as external unless they present the optional LocalMcp compatibility path's random, unserialized per-process credential. `X-LiveLink-Consumer` is retained only as a transport-compatibility marker and is never accepted as proof of embedded-agent identity. The same dynamic exposure policy is evaluated by Capability Runtime during listing and again during invocation.
 
 ### Policy Fields
 
@@ -432,6 +458,18 @@ When `true`, the invoker marshals execution to the Unity main thread via `MainTh
 
 When `false`, the tool runs on the calling thread (typically a background thread from the MCP HTTP server).
 
+**Async tools.** The guarantee covers the whole invocation, not just its first statement: the tool is entered on the main thread and the invoker resumes its own continuations on the Unity synchronization context, so an `async` tool may keep touching the Unity API after an `await`. The single case the package cannot cover is a tool that calls `ConfigureAwait(false)` in its own body — that is an explicit opt-out of the context, and the rest of that tool runs on the thread pool:
+
+```csharp
+[LiveLinkTool("count_children", RequiresMainThread = true)]
+public static async Task<int> CountChildrenAsync(string name)
+{
+    await Task.Delay(10);                      // OK — resumes on the main thread
+    // await Task.Delay(10).ConfigureAwait(false);  // NOT OK — opts out of the context
+    return GameObject.Find(name).transform.childCount;
+}
+```
+
 ### IsMutation
 
 When `true`, the tool is subject to per-consumer mutation toggles:
@@ -440,114 +478,56 @@ When `true`, the tool is subject to per-consumer mutation toggles:
 
 This allows fine-grained control: the embedded agent can mutate the scene by default, while external clients cannot.
 
----
+`IsMutation` is also surfaced to the model in `tools/list` as MCP tool [annotations](https://modelcontextprotocol.io/specification/server/tools#tool-annotations):
 
-## Design Issues
+| `IsMutation` | `readOnlyHint` | `destructiveHint` |
+|--------------|----------------|-------------------|
+| `false`      | `true`         | `false`           |
+| `true`       | `false`        | `true`            |
 
-### 1. Duplicated Code Across Three Scanners
+The hints are advisory. `destructiveHint` is conservative for dynamic tools because the package cannot tell an additive tool from an overwriting one; `idempotentHint` is not emitted because it is not derivable from the metadata.
 
-The `BuildInputSchema()`, `BuildTypeSchema()`, `IsNullable()`, and `IsAssemblyAllowed()` methods are implemented independently in three places:
+### When a tool is hidden from the caller
 
-- `LiveLinkToolRegistry`
-- `LiveLinkToolManifestResolver`
-- `LiveLinkToolCacheBuilder`
-
-Each implementation has subtle differences (e.g., `LiveLinkToolRegistry.BuildTypeSchema` handles `List<>` but not general `IEnumerable`; `LiveLinkToolManifestResolver.BuildTypeSchema` handles `IEnumerable` but maps enums to `"string"` while the registry does not). These inconsistencies will produce different JSON schemas for the same tool depending on which discovery path was used.
-
-### 2. Cache Still Resolves Methods at Runtime
-
-`LiveLinkToolRegistry.CreateDescriptorFromCache()` calls `Assembly.GetType()` and `Type.GetMethod()` at runtime. The cache only avoids scanning *all* methods on *all* types — it still does per-tool reflection. If the goal is zero-reflection startup, the cache should store enough data to build descriptors without resolving `MethodInfo` at all (and invoke via compiled delegates or stored `MethodInfo` references in the asset, though Unity serialization limits make this harder).
-
-### 3. Staleness Check Uses File Timestamps, Not Content Hashes
-
-`LiveLinkToolCacheAsset.ComputeAssemblyHash()` uses `FileInfo.LastWriteTimeUtc.Ticks` as the hash. This means:
-- Incremental recompiles that don't change the tool assembly will still invalidate the cache.
-- Different machines / CI environments with different timestamps will always report stale.
-- Assembly version changes without file-system changes (e.g., in-memory assemblies) are not detected.
-
-### 4. No Validation of Tool Name Uniqueness Across Discovery Paths
-
-Attribute-discovered and manifest-discovered tools are merged in the same `Rebuild()` call, but there is no cross-path validation beyond the duplicate log warning. If a manifest entry accidentally reuses an attribute tool name, the manifest tool is silently dropped.
-
-### 5. `TargetInstance` Is Always `null`
-
-`LiveLinkToolDescriptor.TargetInstance` is set to `null` in all code paths (attribute, manifest, cache). The field exists but is never populated. The invoker uses `method.Invoke(descriptor.TargetInstance, parameters)` which works for static methods (passing `null` is correct) but the field is misleading — it suggests instance method support that does not exist.
-
-### 6. Non-Public Static Methods Are Accepted
-
-`ScanAssembliesForAttributes` uses `BindingFlags.NonPublic | BindingFlags.Static` and the cache builder does the same. This means `private` and `internal` methods with `[LiveLinkTool]` will be discovered. This is likely unintentional — MCP tools should be explicitly public APIs.
-
-### 7. `LiveLinkToolManifestResolver` Is `internal static` but Builds Schemas Differently
-
-The manifest resolver handles enums as `"string"` in `BuildTypeSchema`, while the registry does not handle enums at all (falls through to `"object"`). A tool registered via manifest that has an enum parameter will produce a different schema than the same tool registered via attribute.
-
-### 8. Error Swallowing in Cache Loading
-
-`LiveLinkToolRegistry.CreateDescriptorFromCache()` catches all exceptions when deserializing default values and parsing input schemas, silently falling back to `null`. This makes debugging cache corruption very difficult.
-
-### 9. Assembly Allow-List Bypass in Cache Builder
-
-`LiveLinkToolCacheBuilder.IsAssemblyAllowed()` filters out Unity assemblies (starting with `"Unity"`, `"UnityEngine"`, `"UnityEditor"`) which the runtime `LiveLinkToolRegistry.IsAssemblyAllowed()` does **not** do. If a developer puts a tool in a `Unity*`-prefixed assembly, the cache builder will skip it but the runtime scanner will find it (or vice versa, depending on the allow-list).
-
-### 10. No Cancellation Support in `LiveLinkToolInvoker`
-
-`InvokeAsync` does not accept a `CancellationToken`. Long-running tools cannot be cancelled by the MCP client, which could lead to resource leaks or stuck requests.
+If the exposure policy hides a tool but the model calls it anyway (for example from a listing captured before a host switched to a read-only mode), the call returns an MCP tool result with `isError: true` and a readable explanation rather than a JSON-RPC error. Protocol errors are collapsed into a generic `McpException` and their detail is stripped before the model sees it, which leaves the model retrying blindly until the turn dies.
 
 ---
 
-## Refactoring Suggestions
+## AOT and current limitations
 
-### 1. Extract Shared Utilities into a Static Helper Class
+### Discovery precedence
 
-Create `LiveLinkToolSchemaHelper` (or similar) containing the canonical implementations of `BuildInputSchema`, `BuildTypeSchema`, `IsNullable`, and `IsAssemblyAllowed`. All three consumers (`Registry`, `ManifestResolver`, `CacheBuilder`) should reference this single source of truth.
+1. **Generated registrations** are loaded first and win on name conflicts.
+2. **Cache** supplements generated tools in the Editor and non-IL2CPP players.
+3. **Reflection** supplements those paths in the Editor and non-IL2CPP players.
+4. **Manifest tools** are merged last; a manifest entry still resolves a `MethodInfo`, including in an IL2CPP player, so it is not automatically AOT-safe.
 
-### 2. Store Pre-Resolved Delegates in the Cache
+The IL2CPP build path relies on generated direct invocations. The preprocessor fails the build when generated coverage does not match the tools discovered for the target; it does not silently assume reflection will work.
 
-Instead of storing assembly/type/method names and resolving `MethodInfo` at runtime, consider:
-- Storing `MethodInfo` references directly in the ScriptableObject (Unity can serialize `MonoScript` but not arbitrary `MethodInfo`).
-- Using a hybrid: store a `MonoScript` reference + method name, which is faster to resolve than full assembly scanning.
-- At minimum, cache the `MethodInfo` in a `Dictionary` after first resolution so subsequent play-mode entries are instant.
+### Cache and generation constraints
 
-### 3. Use Content-Based Staleness Detection
+- The cache staleness check uses assembly file timestamps, not content hashes. A rebuild that preserves timestamps can leave a stale cache; use **LiveLink > Rebuild Tool Cache** after changing tools.
+- The generated source must be rebuilt after changing a tool signature or a generated-code assembly reference.
+- Private/internal, instance, open-generic, `ref`/`out`, inaccessible parameter types and unsupported return types are reported instead of generated. They may still work through the fallback on Mono/Editor, but they are not covered by the AOT path.
+- Before a Player build, switch the Editor to the target platform (or pass `-buildTarget`). The gate rejects a mismatch because discovery would otherwise inspect assemblies compiled with the wrong defines.
+- Generated code must reference the assembly that declares the tool. Custom argument DTOs may still need `[Preserve]` or linker metadata.
+- `link.xml` reduces stripping risk but does not prove IL2CPP correctness.
 
-Replace file-timestamp hashing with a content hash (e.g., SHA-256 of the assembly bytes, or at minimum the assembly's `Version` + `ImageRuntimeVersion`). This avoids false staleness on CI or when timestamps drift.
+### Manifest and reflection
 
-### 4. Restrict Attribute Discovery to Public Methods
+- Manifest mode is zero-intrusion for source code, not zero-reflection at runtime. Keep the referenced assembly and method alive for the target.
+- Reflection discovery is a development and controlled compatibility path. A Player that relies on it without generated coverage is not AOT-validated.
+- Runtime assembly scanning is skipped in a Player that already has generated tools unless an assembly allow list is configured.
+- Duplicate tool names across discovery paths are surfaced as skipped/duplicate entries; generated names take precedence.
 
-Change the binding flags in both the registry scanner and cache builder to `BindingFlags.Public | BindingFlags.Static` only. Add a compile-time analyzer or post-scan validation warning for non-public methods carrying `[LiveLinkTool]`.
+### Policy and exposure
 
-### 5. Remove `TargetInstance` from `LiveLinkToolDescriptor`
+- Hidden tools are denied at invocation as well as omitted from listing. A caller that captured an earlier listing cannot bypass the current policy by name.
+- `IsMutation` controls the consumer mutation toggles and is surfaced as advisory MCP annotations (`readOnlyHint`, `destructiveHint`). The hints are not authorization.
+- Dynamic tools are classification-based. A tool marked read-only that performs side effects defeats the policy; classify carefully.
+- Exposure to external clients is broader than exposure to the embedded agent by default only in the sense that external mutation is denied. Review both allow/deny lists for production.
 
-Since instance methods are explicitly rejected (with a warning), remove the `TargetInstance` field entirely. If instance method support is planned for the future, add it behind a feature flag with proper lifecycle management.
+### Platform evidence
 
-### 6. Add `CancellationToken` to `InvokeAsync`
-
-```csharp
-public static async Task<object> InvokeAsync(
-    LiveLinkToolDescriptor descriptor,
-    JObject arguments,
-    CancellationToken cancellationToken = default)
-```
-
-Pass the token to async tool implementations and check `cancellationToken.ThrowIfCancellationRequested()` before synchronous invocations.
-
-### 7. Add a Unified `BuildTypeSchema` That Handles Enums Consistently
-
-The canonical schema builder should handle enums the same way regardless of discovery path. The manifest resolver's approach (enums → `"string"` with enum names) is more useful for LLM consumption. Adopt this uniformly.
-
-### 8. Add Validation Mode
-
-Add a `Validate()` method to `LiveLinkToolRegistry` that runs after `Rebuild()` and reports:
-- Duplicate tool names across all discovery paths
-- Tools with empty descriptions
-- Tools with non-public methods
-- Tools with parameter types that produce `"object"` schemas (opaque to LLMs)
-- Manifest entries that failed to resolve
-
-### 9. Make Cache Builder Respect the Runtime Allow-List
-
-`LiveLinkToolCacheBuilder` should accept or read the same `assemblyAllowList` that the runtime registry uses, so the cache accurately reflects what would be discovered at runtime.
-
-### 10. Consider a Roslyn Source Generator
-
-For maximum performance and zero-reflection startup, a source generator could emit the tool registry initialization code at compile time, producing a static `RegisterAllTools(Registry)` method. This eliminates all runtime scanning and cache staleness concerns, at the cost of increased build complexity.
+- The generator, cache, manifest and Android/Quest/iOS IL2CPP behavior are not proven by .NET tests alone.
+- WebGL IL2CPP generated-tool execution passed a local browser smoke. Android ARM64 IL2CPP was rejected by the local Unity installation; no APK or device run exists.

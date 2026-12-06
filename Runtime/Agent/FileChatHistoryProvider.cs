@@ -143,10 +143,39 @@ namespace LiveLink.Agent
             }
         }
 
+        /// <summary>
+        /// Binds one framework session to one persisted conversation before its first invocation.
+        /// The legacy UI/default id retains the configured file; every other runtime session gets a
+        /// derived id and therefore a different hashed file path.
+        /// </summary>
+        internal void SetConversationId(AgentSession session, string sessionId)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+
+            string normalizedSessionId = string.IsNullOrWhiteSpace(sessionId)
+                ? DefaultConversationId
+                : sessionId.Trim();
+            string conversationId = string.Equals(
+                normalizedSessionId, DefaultConversationId, StringComparison.Ordinal)
+                ? _conversationIdOverride
+                : _conversationIdOverride + ":session:" + normalizedSessionId;
+
+            ProviderState state = _providerState.GetOrInitializeState(session);
+            if (state.IsConversationIdBound
+                && !string.Equals(state.ConversationId, conversationId, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("An AgentSession cannot be rebound to another conversation history.");
+            }
+
+            state.ConversationId = conversationId;
+            state.IsConversationIdBound = true;
+            _providerState.SaveState(session, state);
+        }
+
         private string GetConversationId(AgentSession session)
         {
             ProviderState state = _providerState.GetOrInitializeState(session);
-            string targetId = string.IsNullOrWhiteSpace(_conversationIdOverride)
+            string targetId = !string.IsNullOrWhiteSpace(state.ConversationId)
                 ? state.ConversationId
                 : _conversationIdOverride;
 
@@ -338,6 +367,7 @@ namespace LiveLink.Agent
         private sealed class ProviderState
         {
             public string ConversationId;
+            public bool IsConversationIdBound;
         }
 
         [Serializable]

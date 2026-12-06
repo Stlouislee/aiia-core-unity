@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>LiveLink.ToolGeneration.Tests</AssemblyName>
+    <RootNamespace>LiveLink.ToolGeneration.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Compile the production emitter itself, not a copied implementation. -->
+    <Compile Include="../LiveLinkToolCodeGenerator.cs" Link="Production/LiveLinkToolCodeGenerator.cs" />
+    <Compile Include="../LiveLinkToolGenerationManifest.cs" Link="Production/LiveLinkToolGenerationManifest.cs" />
+    <Compile Include="../../../Runtime/Scripts/Tools/LiveLinkToolContracts.cs" Link="Production/LiveLinkToolContracts.cs" />
+    <Compile Include="../../../Runtime/Scripts/Tools/LiveLinkGeneratedToolRegistration.cs" Link="Production/LiveLinkGeneratedToolRegistration.cs" />
+    <Compile Include="../../../Runtime/Scripts/Tools/LiveLinkGeneratedToolRuntime.cs" Link="Production/LiveLinkGeneratedToolRuntime.cs" />
+  </ItemGroup>
+</Project>

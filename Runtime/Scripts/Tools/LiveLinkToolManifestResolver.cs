@@ -102,7 +102,7 @@ namespace LiveLink.Tools
                 }
                 else
                 {
-                    required = !parameter.HasDefaultValue && !IsNullable(parameter.ParameterType);
+                    required = LiveLinkToolParameterRules.IsRequiredByConvention(parameter.HasDefaultValue, parameter.ParameterType);
                 }
 
                 var parameterDescriptor = new LiveLinkToolParameterDescriptor
@@ -316,16 +316,6 @@ namespace LiveLink.Tools
             }
 
             return new JObject { ["type"] = "object" };
-        }
-
-        private static bool IsNullable(Type type)
-        {
-            if (!type.IsValueType)
-            {
-                return true;
-            }
-
-            return Nullable.GetUnderlyingType(type) != null;
         }
     }
 }

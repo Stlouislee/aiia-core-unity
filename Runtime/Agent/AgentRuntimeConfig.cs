@@ -39,6 +39,9 @@ namespace LiveLink.Agent
         [System.NonSerialized]
         private string _runtimeApiKey;
 
+        [System.NonSerialized]
+        private AIIA.Core.Platform.ICredentialProvider _credentialProvider;
+
         [Header("Agent Behavior")]
         [SerializeField]
         [TextArea(4, 10)]
@@ -48,6 +51,10 @@ namespace LiveLink.Agent
 
         [SerializeField]
         private bool _enableLocalLiveLinkMcp = true;
+
+        [Tooltip("How same-process Unity capabilities are exposed to the agent. InProcess requires no local server. LocalMcp is a compatibility option.")]
+        [SerializeField]
+        private AgentLocalCapabilityTransport _localCapabilityTransport = AgentLocalCapabilityTransport.InProcess;
 
         [SerializeField]
         private bool _autoStartLocalLiveLinkMcp = true;
@@ -106,6 +113,7 @@ namespace LiveLink.Agent
         public string ApiKey => _apiKey;
         public string SystemInstructions => _systemInstructions;
         public bool EnableLocalLiveLinkMcp => _enableLocalLiveLinkMcp;
+        public AgentLocalCapabilityTransport LocalCapabilityTransport => _localCapabilityTransport;
         public bool AutoStartLocalLiveLinkMcp => _autoStartLocalLiveLinkMcp;
         public AgentMcpHttpTransportMode LocalHttpTransportMode => _localHttpTransportMode;
         public float LocalConnectionTimeoutSeconds => _localConnectionTimeoutSeconds;
@@ -115,7 +123,18 @@ namespace LiveLink.Agent
         /// </summary>
         public float LocalReadinessTimeoutSeconds => Mathf.Max(3f, _localReadinessTimeoutSeconds);
 
-        public bool AllowSceneMutationTools => _allowSceneMutationTools;
+        /// <summary>
+        /// Whether the agent may use the first-party scene mutation tools.
+        /// </summary>
+        /// <remarks>
+        /// Unlike the dynamic tool policy, this is applied while the agent builds its tool list,
+        /// so a change only reaches the model after <c>ReinitializeAsync</c>.
+        /// </remarks>
+        public bool AllowSceneMutationTools
+        {
+            get => _allowSceneMutationTools;
+            set => _allowSceneMutationTools = value;
+        }
         public bool EnablePersistentChatHistory => _enablePersistentChatHistory;
         public string ChatHistoryConversationId => _chatHistoryConversationId;
         public string ChatHistoryStorageSubdirectory => _chatHistoryStorageSubdirectory;
@@ -143,13 +162,23 @@ namespace LiveLink.Agent
         /// 2. Environment variable (if PreferEnvironmentApiKey is enabled)
         /// 3. Config asset value
         /// </summary>
+        public void SetCredentialProvider(AIIA.Core.Platform.ICredentialProvider credentialProvider)
+        {
+            _credentialProvider = credentialProvider;
+        }
+
         public string ResolveApiKey()
         {
-            // 1. Runtime key (highest priority)
             if (!string.IsNullOrWhiteSpace(_runtimeApiKey))
                 return _runtimeApiKey;
 
-            // 2. Environment variable
+            if (!string.IsNullOrEmpty(_apiKeyEnvironmentVariable))
+            {
+                string provided = _credentialProvider?.GetCredential(_apiKeyEnvironmentVariable);
+                if (!string.IsNullOrWhiteSpace(provided))
+                    return provided;
+            }
+
             if (_preferEnvironmentApiKey && !string.IsNullOrEmpty(_apiKeyEnvironmentVariable))
             {
                 string envValue = System.Environment.GetEnvironmentVariable(_apiKeyEnvironmentVariable);
@@ -157,7 +186,7 @@ namespace LiveLink.Agent
                     return envValue;
             }
 
-            // 3. Config asset value
+            // Asset keys are a development fallback. Production players should inject a provider.
             return _apiKey;
         }
     }

@@ -2,3 +2,10 @@ implementation-plan.md
 unity-livelink.md
 Tests~/A2A.Tests/bin/
 Tests~/A2A.Tests/obj/
+Tests~/Core.Tests/bin/
+Tests~/Core.Tests/obj/
+Tests~/Security.Tests/bin/
+Tests~/Security.Tests/obj/
+Editor/Tools/Tests~/bin/
+Editor/Tools/Tests~/obj/
+Artifacts/

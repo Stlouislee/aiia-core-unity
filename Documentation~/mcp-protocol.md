@@ -1,9 +1,8 @@
 # LiveLink MCP Server — Protocol Reference
 
-> **Package:** `aiia-core-unity` (Aroaro LiveLink for Unity)
-> **Document version:** 2026-05-03
-> **MCP Protocol version:** `2025-11-25`
-> **Default port:** 8081
+> **Package:** `aiia-core-unity` (Aroaro LiveLink for Unity) 2.0
+> **MCP protocol versions:** `2025-11-25` (latest), `2025-06-18`, `2025-03-26` (legacy default)
+> **Default port:** 8081, loopback-only
 
 ---
 
@@ -16,8 +15,7 @@
 5. [MCP Tools](#5-mcp-tools)
 6. [MCP Prompts](#6-mcp-prompts)
 7. [Dynamic Tool Bridge](#7-dynamic-tool-bridge)
-8. [Design Issues & Protocol Compliance Concerns](#8-design-issues--protocol-compliance-concerns)
-9. [Refactoring Suggestions](#9-refactoring-suggestions)
+8. [Known Limitations](#8-known-limitations)
 
 ---
 
@@ -53,16 +51,24 @@ Every request and response follows the JSON-RPC 2.0 wire format:
 }
 ```
 
-Notifications (`notifications/initialized`) are JSON-RPC requests without an `id`; the server returns no response (HTTP 204).
+Notifications (`notifications/initialized`) are JSON-RPC requests without an `id`; the server returns HTTP 202 Accepted with an empty body.
+
+### Version negotiation
+
+`initialize` answers with the requested version when it is `2025-11-25`, `2025-06-18` or `2025-03-26`; any other request is negotiated to `2025-11-25`. Clients then send `MCP-Protocol-Version` on later Streamable HTTP requests. If the header is omitted, the server uses the legacy `2025-03-26` default and requires it to match the version negotiated by `initialize`. A mismatch returns HTTP 400.
+
+### Listener and authentication boundary
+
+The native listener binds loopback only. A non-loopback `BindAddress` is rejected at startup; network deployments require a separately authenticated, TLS-terminating Gateway. MCP session IDs, protocol versions and the `X-LiveLink-Consumer` header are **not** authentication. Native MCP therefore relies on the loopback boundary plus host/network policy; do not expose it directly to an untrusted network.
 
 ### Server Capabilities (advertised at `initialize`)
 
 | Capability | Supported | Notes |
 |---|---|---|
 | `resources` | ✅ | `subscribe: false` (no push updates) |
-| `tools` | ✅ | `listChanged: true` (dynamic tools may change at runtime) |
+| `tools` | ✅ | `listChanged: false`; discovery is evaluated per request |
 | `prompts` | ✅ | `listChanged: false` |
-| `logging` | ✅ | Empty object (no specific log levels declared) |
+| `logging` | ✅ | Empty object; no specific log levels declared |
 
 ---
 
@@ -75,9 +81,10 @@ The server supports two HTTP-based transport modes on the same port (default 808
 | Aspect | Detail |
 |---|---|
 | **Endpoint** | `POST /mcp` |
-| **Session header** | None required (stateless) |
-| **Protocol version header** | `MCP-Protocol-Version: 2025-11-25` (returned by server on every response) |
-| **Consumer header** | `X-LiveLink-Consumer: embedded-agent` or `external` (used for tool exposure policy) |
+| **Session header** | `MCP-Session-Id` returned by successful `initialize`; required on subsequent streamable requests |
+| **Protocol version header** | Negotiated `MCP-Protocol-Version` is returned and checked on subsequent requests; if omitted, the legacy `2025-03-26` default applies and must match the negotiated version |
+| **Identity** | Network callers are external by default; a self-declared consumer header grants no privileges. Legacy LocalMcp uses an unserialized per-process credential instead |
+| **Limits** | 4 MiB request body and 32 KiB headers, checked before allocation |
 
 **Flow:**
 
@@ -88,7 +95,7 @@ Client                              Server
   │◀──200 {protocolVersion,capab.}────│
   │                                    │
   │──POST /mcp {notifications/init}──▶│
-  │◀──204 No Content──────────────────│
+  │◀──202 Accepted (empty body)───────│
   │                                    │
   │──POST /mcp {tools/list}──────────▶│
   │◀──200 {tools:[...]}───────────────│
@@ -97,14 +104,14 @@ Client                              Server
   │◀──200 {content:[...]}─────────────│
 ```
 
-Every `POST /mcp` is a standalone HTTP request–response pair. No long-lived connection is needed. This is the transport used by the embedded agent runtime and modern MCP SDKs.
+Every `POST /mcp` is a standalone HTTP request–response pair, but calls form a logical negotiated session. `tools/list`, `tools/call`, resources and prompts require `MCP-Session-Id` and the negotiated version. `ping` is allowed before the initialized notification; other methods are rejected until handshake completion. Modern clients including the optional LocalMcp mode complete this handshake through the MCP SDK.
 
 ### 2.2 Legacy SSE (HTTP + Server-Sent Events)
 
 | Aspect | Detail |
 |---|---|
 | **SSE endpoint** | `GET /sse` |
-| **Request endpoint** | `POST /mcp?sessionId={sessionId}` (provided by server via SSE `endpoint` event) |
+| **Request endpoint** | `POST /mcp?sessionId={sessionId}` (provided by server via SSE `endpoint` event); accepted messages receive HTTP 202; JSON-RPC responses arrive through SSE `message` events |
 | **Heartbeat** | SSE comment every 30 seconds |
 | **Session timeout** | 5 minutes of inactivity |
 
@@ -119,17 +126,18 @@ Client                              Server
   │                                    │
   │──POST /mcp?sessionId=abc123──────▶│
   │   {initialize}                     │
-  │◀──200 {protocolVersion,capab.}────│
+  │◀──SSE message {protocolVersion,capab.}
+  │◀──202 Accepted (empty POST body)─│
   │                                    │
   │──POST /mcp?sessionId=abc123──────▶│
   │   {notifications/initialized}      │
-  │◀──204 No Content──────────────────│
+  │◀──202 Accepted (empty body)───────│
   │                                    │
   │  ... (keep SSE connection alive)   │
   │◀──: heartbeat (every 30s)─────────│
 ```
 
-The SSE connection must remain open while the session is active. If it drops, the session is removed from the server's session registry and a new `GET /sse` must be established.
+The SSE connection must remain open while the session is active. If it drops, establish a new `GET /sse` and renegotiate. Clients that previously read JSON-RPC results from the legacy POST body must read `message` events from the original SSE connection instead.
 
 ### 2.3 Health Endpoint
 
@@ -140,21 +148,23 @@ GET /        →  (same response)
 
 ### 2.4 CORS
 
-All responses include permissive CORS headers:
+Browser origins are denied unless `MCPHttpServer.AllowedOrigins` explicitly contains the exact Origin. Denied requests return 403 before dispatch. The allow-list is empty by default; loopback and CORS are not authentication.
+
+Successful browser responses echo only the allowed origin and include the permitted headers:
 
 ```text
-Access-Control-Allow-Origin: *
+Access-Control-Allow-Origin: https://explicitly-allowed.example
 Access-Control-Allow-Methods: POST, GET, OPTIONS
-Access-Control-Allow-Headers: Content-Type, Accept, Origin, MCP-Protocol-Version, MCP-Session-Id, Last-Event-ID, X-LiveLink-Consumer
+Access-Control-Allow-Headers: Content-Type, Accept, Origin, MCP-Protocol-Version, MCP-Session-Id, Last-Event-ID, X-LiveLink-Consumer, X-LiveLink-Agent-Credential
 ```
 
-`OPTIONS` requests return 204 immediately.
+Non-browser requests without an Origin are retained for native client compatibility. Allowed browser `OPTIONS` requests are answered without running tools.
 
 ---
 
 ## 3. Session Lifecycle & Error Codes
 
-### Session Lifecycle (Legacy SSE only)
+### Legacy SSE Session Lifecycle
 
 | State | Trigger |
 |---|---|
@@ -164,21 +174,22 @@ Access-Control-Allow-Headers: Content-Type, Accept, Origin, MCP-Protocol-Version
 | **Expired** | 5 minutes of inactivity (no requests); cleaned up by a background sweep every 30 seconds |
 | **Disconnected** | SSE connection drops; session is removed immediately |
 
-Streamable HTTP (`POST /mcp` without `sessionId`) is **stateless** — no session is created or required.
+Streamable HTTP creates a session on successful `initialize` and returns its ID through `MCP-Session-Id`. Send `notifications/initialized` before other methods. Subsequent calls use the header rather than the legacy `?sessionId=` query parameter. An invalid session returns 404; an incomplete handshake returns 403; a version mismatch returns 400.
 
 ### Error Codes
 
 | Code | HTTP Status | Meaning | When |
 |---|---|---|---|
 | `-32700` | 400 | Parse error | Request body is not valid JSON-RPC |
+| `-32600` | 400 | Invalid request | Missing method, conflicting session identifiers, or a session that is already initialized |
 | `-32601` | 200 | Method not found | Unknown `method` value |
-| `-32602` | 200 | Invalid params | Missing required parameter (e.g. `URI`, tool name) |
+| `-32602` | 200/400 | Invalid params | Missing/invalid parameter, or a protocol-version mismatch during session validation |
 | `-32603` | 200 | Internal error | Unhandled exception during request processing |
-| `-32001` | 401 | Session required | Legacy SSE client sent a request without a valid `sessionId` |
-| `-32002` | 403 | Not initialized | Legacy SSE client sent a request before `initialize` |
+| `-32001` | 404 | Session not found | Client supplied an unknown or expired session ID |
+| `-32002` | 403 | Not initialized | Request before `initialize`, or before `notifications/initialized` |
 | `-32004` | 200 | Resource not found | `resources/read` for a non-existent URI or UUID |
 
-**Note:** The server also returns HTTP 405 for unsupported methods on known paths (e.g. `GET /mcp` returns 200 with SSE headers, `POST /sse` returns 405).
+**Note:** The server also returns HTTP 405 for unsupported methods on known paths (for example `POST /sse`). A missing session returns 404; an incomplete handshake returns 403; a version mismatch returns 400.
 
 ---
 
@@ -637,115 +648,47 @@ For third-party packages that cannot depend on `LiveLink.Tools`:
 
 ### Consumer-Based Exposure Policy
 
-The server distinguishes between two consumer types via the `X-LiveLink-Consumer` header:
+The capability runtime distinguishes trusted in-process calls from external network calls:
 
-| Consumer | Header value | Use case |
+| Consumer | Trusted origin | Use case |
 |---|---|---|
-| Embedded Agent | `embedded-agent` | In-app agent runtime |
-| External | (any other / absent) | Claude Desktop, external MCP clients |
+| Embedded Agent | `LiveLinkManager.Capabilities` with an in-process context | In-app agent runtime |
+| External | MCP HTTP or WebSocket adapter | Claude Desktop and external MCP clients |
 
-Each consumer has independent allow/deny lists, category/tag filters, and mutation-tool toggles.
-
----
-
-## 8. Design Issues & Protocol Compliance Concerns
-
-### 8.1 Non-Standard Error Codes
-
-The server uses `-32001`, `-32002`, and `-32004` which are **not** in the JSON-RPC 2.0 spec (which reserves `-32000` to `-32099` for "Server error" but does not define specific values). The MCP spec defines its own error codes. These custom codes should be documented as application-level extensions or aligned with the MCP spec's error code registry.
-
-### 8.2 `notifications/initialized` Returns 204 but No JSON-RPC Response
-
-The server returns HTTP 204 for `notifications/initialized`, which is correct (notifications have no `id` and should not receive a JSON-RPC response). However, the HTTP response still includes `MCP-Protocol-Version` headers, which is fine.
-
-### 8.3 Dual Sync/Async Entry Points
-
-`MCPToolHandler` has both `HandleRequest()` (sync) and `HandleRequestAsync()` (async). The sync version silently rejects `spawn_gltf` with an error instead of executing it. This creates a confusing dual contract. The server always uses the async path via `MainThreadDispatcher`, but the sync path exists and could be called by mistake.
-
-### 8.4 `Connection: close` on Every Response
-
-Every HTTP response includes `Connection: close`, which forces the TCP connection to close after each request. For Streamable HTTP this is wasteful — HTTP/1.1 keep-alive would allow connection reuse. The current design creates a new TCP connection per request, adding latency.
-
-### 8.5 No `MCP-Session-Id` Header Support
-
-The MCP Streamable HTTP spec recommends `MCP-Session-Id` as a response header for stateful servers. The server does not return this header; it only uses query-parameter-based session IDs for legacy SSE. This is acceptable for stateless Streamable HTTP but may cause issues with clients that expect the header.
-
-### 8.6 `tools/call` Error Responses Use `isError: true` Inside `result`
-
-When a tool execution fails, the server returns a **success** JSON-RPC response (no `error` field) with `isError: true` inside the `result.content`. This is actually correct per the MCP spec (tool errors are reported in `result.isError`, not as JSON-RPC errors). However, some tool failures (like "Tool not found") return JSON-RPC `-32601` errors instead, creating an inconsistency: the same class of failure (bad tool name) could surface as either a JSON-RPC error or a tool-level error depending on code path.
-
-### 8.7 No Resource Subscriptions
-
-The server advertises `resources.subscribe: false`. Clients cannot subscribe to resource change notifications. For real-time scene monitoring, clients must poll `resources/read` or `unity://events/recent`.
-
-### 8.8 Instance IDs Are Not Stable Across Domain Reloads
-
-Unity instance IDs reset on domain reload (entering/exiting Play Mode). The `unity://go/{instanceId}` URIs are therefore ephemeral. The `uuid` system (used by the WebSocket transport) is more stable but is not directly exposed in the `unity://` resource scheme. The `read_object` tool bridges this by accepting both `uuid` and `instance_id`.
-
-### 8.9 `scene_dump` Tool Returns Different Format Than `unity://scene/hierarchy`
-
-The `scene_dump` tool returns a flat object list via the WebSocket `CommandPacket` system, while `unity://scene/hierarchy` returns a recursive tree. They serve overlapping purposes with different shapes, which could confuse consumers.
-
-### 8.10 Thread Safety Concerns in `SceneEventTracker`
-
-`SceneEventTracker` uses `List<SceneEventDTO>` and several `Dictionary` instances without synchronization. Events are recorded from Unity callbacks (main thread) and read via `GetRecentEvents` (also main thread via `MainThreadDispatcher`), so this is safe in practice, but the class has no thread-safety documentation or enforcement.
-
-### 8.11 Legacy `mcp://unity` Scheme Still Present
-
-`MCPResourceMapper` still contains legacy `mcp://unity` URI handling and `HandleReadResource` has a fallback path for it. This dead code path should be removed or explicitly deprecated.
+Each consumer has independent allow/deny lists, category/tag filters, and mutation-tool toggles. `X-LiveLink-Consumer` is not an authorization mechanism and cannot make an external request an embedded-agent request. The embedded agent uses the same capability runtime directly by default and does not need this HTTP transport.
 
 ---
 
-## 9. Refactoring Suggestions
+## 8. Known Limitations
 
-### 9.1 Unify Sync/Async Handler
+### Deployment and authentication
 
-Remove `HandleRequest()` (sync) entirely. The server always calls `HandleRequestAsync()` via `MainThreadDispatcher`. The sync path is dead code that can only cause confusion.
+- The native listener is loopback-only. It cannot be bound to a LAN or public interface; use an authenticated, TLS-terminating Gateway instead.
+- There is no MCP-native OAuth, token validation or multi-tenant authorization. Protocol sessions and `MCP-Session-Id` are state, not identity.
+- `X-LiveLink-Consumer` may appear in CORS headers for legacy clients but is never accepted as an authorization grant.
+- Loopback is a network boundary, not protection against a browser already running on the same machine; the exact Origin allow list matters.
 
-### 9.2 Enable HTTP Keep-Alive for Streamable HTTP
+### Protocol surface
 
-For `POST /mcp` requests (Streamable HTTP), support `Connection: keep-alive` and HTTP/1.1 persistent connections. Only use `Connection: close` for legacy SSE connections where the connection lifetime is managed differently.
+- `resources.subscribe` is not implemented. Clients must poll `resources/read` or `unity://events/recent`.
+- `resources/templates/list` is not a separate method; `resources/list` returns the server's template entries. Clients that require strict template separation need an adapter.
+- `tools`, `resources` and `prompts` listing do not implement cursor pagination. The current sets are returned in one response.
+- Prompt and tool sets can change with the host's dynamic-tool policy, but `listChanged` is `false`; reconnect or re-list to observe changes.
+- Tool execution failures use the MCP tool-level `result.isError` envelope. Unknown tool names and invalid arguments can also surface as JSON-RPC errors; clients should handle both.
 
-### 9.3 Extract Resource Routing into a Dedicated Router
+### Identity and scene data
 
-`MCPResourceProvider.ReadResource()` is a large if/else chain parsing URI paths. Extract this into a small router class with registered route handlers (e.g. `Route("unity://go/{id}/components", handler)`). This would make adding new resources easier and improve testability.
+- Unity instance IDs are ephemeral across domain reloads. Prefer the `uuid` accepted by `read_object` and the WebSocket sync model when identity must survive a reload.
+- `scene_dump` and `unity://scene/hierarchy` intentionally have different shapes: a flat command result versus a recursive tree. Use `read_scene_hierarchy` for agent-style traversal.
+- Scene revisions and incarnations are exposed through the WebSocket sync packets and capability results, not through a dedicated MCP resource.
 
-### 9.4 Make Error Codes Consistent
+### Legacy transports
 
-Decide on a strategy:
-- **Option A:** Always return JSON-RPC errors for invalid requests (tool not found, missing params). Return `isError: true` only for runtime failures during tool execution.
-- **Option B:** Always use `isError: true` for all tool failures, never return JSON-RPC errors from `tools/call`.
+- The legacy SSE transport is compatibility-only. The embedded agent's `LocalMcp` mode overrides a selected `Sse` transport to `StreamableHttp` with a warning.
+- SSE sessions expire after 5 minutes of inactivity, and dropping the SSE connection removes the session.
+- The WebSocket legacy command surface is also compatibility; new integrations should use capabilities or MCP.
 
-Option A is more standard. Document the chosen approach.
+### Evidence
 
-### 9.5 Remove Legacy `mcp://unity` Code Path
-
-Delete `MCPResourceMapper.IsLegacyScheme()`, `GetUUIDFromURI()`, `GetResourceURI()`, and the legacy fallback in `HandleReadResource()`. If backward compatibility is needed, add a deprecation warning log.
-
-### 9.6 Add `MCP-Session-Id` Response Header
-
-For Streamable HTTP, return `MCP-Session-Id` as a response header when the client sends one. This aligns with the MCP spec and helps stateful clients track sessions.
-
-### 9.7 Document the `X-LiveLink-Consumer` Header
-
-This header is the only way for external tools to influence tool exposure policy. It should be documented prominently in the API reference, not just in the embedded agent config section.
-
-### 9.8 Add Pagination to `unity://events/recent`
-
-The `count` parameter only controls how many events to return from the end of the buffer. Add `before_event_id` or `before_timestamp` parameters for pagination, enabling clients to page through history.
-
-### 9.9 Consolidate `SceneEventTracker` State
-
-The tracker maintains six separate dictionaries (`_lastPositions`, `_lastRotations`, etc.) for change detection. Consolidate these into a single `Dictionary<int, TrackedObjectState>` struct to reduce allocations and simplify the code.
-
-### 9.10 Add Input Validation for `unity://component/{id}/{type}`
-
-The `componentType` path segment is used directly in a reflection lookup without sanitization. While this is not a security risk (Unity's reflection API won't expose non-existent types), adding a validation step and a clear error message for invalid type names would improve the developer experience.
-
-### 9.11 Make `scene_dump` and `unity://scene/hierarchy` Consistent
-
-Either deprecate `scene_dump` in favor of `read_scene_hierarchy` (which maps to `unity://scene/hierarchy`), or document the difference clearly. Having two overlapping APIs with different response shapes is a maintenance burden.
-
-### 9.12 Consider `resources/subscribe` for Event Tracking
-
-Since `SceneEventTracker` already records events, enabling `resources.subscribe` (even in a limited form) would allow MCP clients to receive real-time notifications instead of polling. This would require adding SSE-based notification delivery to the Streamable HTTP transport.
+- The 2025 contract tests and an official MCP C# SDK Streamable HTTP loopback smoke passed. There is no MCP 2026 or third-party product certification.
+- A successful MCP session does not validate a Player, IL2CPP target, device or deployed Gateway. See [Validation](validation.md).

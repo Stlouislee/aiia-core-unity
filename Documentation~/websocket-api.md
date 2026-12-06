@@ -1,10 +1,10 @@
 # LiveLink WebSocket API & Client Integration Guide
 
-> **Package:** `aiia-core-unity` (LiveLink)  
-> **Protocol Version:** 1.0  
-> **Default Port:** 8080  
-> **Transport:** WebSocket (RFC 6455), JSON payloads  
-> **Last Updated:** 2026-05-03
+> **Package:** `aiia-core-unity` (LiveLink)
+> **Protocol Version:** 1.0
+> **Default Port:** 8080
+> **Transport:** WebSocket (RFC 6455), JSON payloads
+> **Status:** 2.0 compatibility surface
 
 ---
 
@@ -18,8 +18,8 @@
 6. [Python Client Example](#6-python-client-example)
 7. [Node.js Client Example](#7-nodejs-client-example)
 8. [Error Handling & Reconnection](#8-error-handling--reconnection)
-9. [Design Issues](#9-design-issues)
-10. [Refactoring Suggestions](#10-refactoring-suggestions)
+9. [Security, Limits & Known Limitations](#9-security-limits--known-limitations)
+10. [Appendix A: Data Type Reference](#appendix-a-data-type-reference)
 
 ---
 
@@ -34,11 +34,12 @@ LiveLink exposes a **custom JSON-over-WebSocket** server on port 8080 (configura
 | **Wire format** | JSON (UTF-8 text frames) |
 | **Framing** | Standard WebSocket frames; server sends unmasked, client sends masked |
 | **Directionality** | Full-duplex bidirectional |
-| **Session model** | Connection-scoped; no explicit session handshake beyond WS upgrade |
-| **Authentication** | None (see [Design Issues](#9-design-issues)) |
+| **Session model** | Connection-scoped; no explicit session handshake beyond the WS upgrade |
+| **Authentication** | Host-supplied Bearer validator required for non-loopback binds; loopback development may opt into unauthenticated access |
+| **Origin policy** | Exact allow list; empty rejects every browser-supplied Origin |
 | **Compression** | None (no `permessage-deflate`) |
-| **TLS** | Not supported (`ws://` only) |
-| **Max message size** | No enforced limit |
+| **TLS** | Not provided by the listener; terminate TLS at a reverse proxy/Gateway |
+| **Limits** | 1 MiB message, 256 KiB frame, 16 fragments, 32 connections, 120 s idle timeout |
 
 ### Architecture
 
@@ -52,8 +53,8 @@ LiveLink exposes a **custom JSON-over-WebSocket** server on port 8080 (configura
 ┌──────────────────────────────┐
 │   LiveLinkServer             │  ← Background thread (async I/O)
 │   - WebSocket framing        │
-│   - Connection management    │
-│   - Message routing          │
+│   - Connection limits        │
+│   - Origin/bearer checks     │
 └──────────────┬───────────────┘
                │  ConcurrentQueue<Action>
                ▼
@@ -65,21 +66,20 @@ LiveLink exposes a **custom JSON-over-WebSocket** server on port 8080 (configura
 ┌──────────────────────────────┐
 │   LiveLinkManager            │
 │   ├─ SceneScanner (read)     │
-│   └─ Command Handlers (write)│
-│      - spawn                 │
-│      - transform             │
-│      - delete                │
-│      - rename                │
-│      - set_parent            │
-│      - set_active            │
-│      - scene_dump            │
-│      - ping                  │
+│   └─ CapabilityRuntime       │
+│      - effect/exposure policy│
+│      - spawn / transform /   │
+│        delete / rename /     │
+│        set_parent / set_active│
+│      - scene_dump / ping     │
 └──────────────────────────────┘
 ```
 
-### Companion Transport: MCP HTTP (Port 8081)
+Legacy command packets are translated to capability calls. Authorization therefore matches MCP and in-process callers; the wire response shape is preserved.
 
-LiveLink also exposes an MCP (Model Context Protocol) HTTP server on port 8081 for LLM agent integration. This document covers the **WebSocket transport only**. See the README for MCP HTTP details.
+### Companion transport: MCP HTTP (port 8081)
+
+LiveLink also exposes MCP on port 8081 for LLM agent integration. This document covers the WebSocket transport only. See [MCP Protocol](mcp-protocol.md).
 
 ---
 
@@ -110,6 +110,17 @@ Upgrade: websocket
 Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
 ```
 
+#### Authentication and Origin checks
+
+Before the upgrade completes, the server evaluates:
+
+1. **Origin** — if the client supplies `Origin`, it must exactly match an entry configured with `LiveLinkManager.SetWebSocketAllowedOrigins(...)` (or the inspector's origin list). An empty list rejects every supplied Origin. Native clients commonly omit `Origin`; omission is not a bypass for authentication.
+2. **Bearer credential** — if a credential validator is configured, the client must send `Authorization: Bearer <credential>`. The host validator returns an authenticated principal or rejects the upgrade.
+3. **Binding** — a non-loopback listen address requires a credential validator; startup fails without one.
+4. **Capacity** — connections above `LiveLinkServer.MaxConnections` are rejected with HTTP 503.
+
+Rejected upgrades receive 401 (missing/invalid credential), 403 (Origin), or 503 (capacity) before any scene data is sent. `AllowUnauthenticatedLoopbackWebSocket` defaults to `true` for local development; remote peers always require authentication.
+
 ### 2.2 Post-Handshake: Automatic Scene Dump
 
 Immediately after a successful handshake, the server **automatically sends a `scene_dump` message** to the newly connected client. This contains the full scene hierarchy, giving the client an initial snapshot without needing to request it.
@@ -121,11 +132,19 @@ Immediately after a successful handshake, the server **automatically sends a `sc
   "payload": {
     "root_id": "scene_root",
     "scene_name": "SampleScene",
+    "scene_id": "Assets/Scenes/SampleScene.unity",
+    "logical_scene_id": "SampleScene",
+    "scene_incarnation_id": "9f2c...",
+    "entity_id_scope": "incarnation_local",
+    "device_id": "local",
+    "revision": 42,
     "object_count": 42,
     "objects": [ ... ]
   }
 }
 ```
+
+The initial dump establishes the revision cursor. A client that reconnects should compare `(device_id, logical_scene_id, scene_incarnation_id)` and its last `revision`; if the incarnation changed or the history gap cannot be filled, request a fresh `scene_dump`.
 
 ### 2.3 Steady State
 
@@ -333,6 +352,26 @@ Sent periodically by the server based on `SyncFrequency`. When `DeltaSync` is en
   "type": "sync",
   "timestamp": 1702234567900,
   "is_delta": true,
+  "device_id": "local",
+  "scene_id": "Assets/Scenes/SampleScene.unity",
+  "logical_scene_id": "SampleScene",
+  "scene_incarnation_id": "9f2c...",
+  "entity_id_scope": "incarnation_local",
+  "start_revision": 42,
+  "end_revision": 43,
+  "revision": 43,
+  "snapshot_required": false,
+  "changes": [
+    {
+      "revision": 43,
+      "entity_id": "a1b2c3d4e5f6",
+      "operation": "transform",
+      "data": {
+        "uuid": "a1b2c3d4e5f6",
+        "transform": { "pos": [5, 1, 3], "rot": [0, 0.707, 0, 0.707], "scale": [1, 1, 1] }
+      }
+    }
+  ],
   "objects": [
     {
       "uuid": "a1b2c3d4e5f6",
@@ -343,16 +382,26 @@ Sent periodically by the server based on `SyncFrequency`. When `DeltaSync` is en
         "scale": [1.0, 1.0, 1.0]
       }
     }
-  ]
+  ],
+  "removed_object_ids": []
 }
 ```
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `is_delta` | `boolean` | `true` if only changed objects; `false` for full state |
-| `objects` | `SceneObjectDTO[]` | Array of scene objects (may be partial in delta mode) |
+| `device_id` | `string` | Authoritative device |
+| `logical_scene_id` | `string` | Stable logical scene name |
+| `scene_incarnation_id` | `string` | Changes whenever the scene is reloaded/replaced |
+| `entity_id_scope` | `string` | `incarnation_local` when UUIDs are not durable |
+| `start_revision` / `end_revision` | `number` | Revision range covered by this packet |
+| `revision` | `number` | Latest committed revision |
+| `snapshot_required` | `boolean` | The client must take a new full dump before applying deltas |
+| `changes` | `SceneChangeDTO[]` | Ordered authoritative change log |
+| `objects` | `SceneObjectDTO[]` | Legacy compatibility projection of changed objects |
+| `removed_object_ids` | `string[]` | Legacy compatibility projection of tombstones |
 
-**Note:** In delta mode, `SceneObjectDTO` fields may be sparse — only `uuid` and `transform` are guaranteed. The `parent_uuid`, `children`, `active`, `layer`, and `tag` fields may be omitted for brevity.
+**Important:** `changes` is authoritative for ordering and recovery. `objects` and `removed_object_ids` are retained so 1.x clients keep working. In delta mode, `SceneObjectDTO` fields may be sparse. Entity UUIDs are incarnation-local; do not persist them as durable asset IDs.
 
 ---
 
@@ -692,34 +741,59 @@ Generic response envelope for all client commands.
 
 When `DeltaSync` is enabled on `LiveLinkManager`:
 
-1. The `SceneScanner` tracks a hash/fingerprint of each object's transform state.
-2. On each sync tick (controlled by `SyncFrequency`), only objects whose state has **changed since the last sync** are included in the `sync` message.
-3. The `is_delta` field is set to `true`.
-4. Clients should **merge** delta objects into their local scene graph, not replace it.
+1. `SceneScanner` compares world position/rotation, local scale, name, parent, active state, creation and removal.
+2. On each sync tick (controlled by `SyncFrequency`), changed entities and tombstones are appended to the bounded revision journal.
+3. The `sync` packet carries `changes` in revision order, plus `start_revision`, `end_revision` and the latest `revision`.
+4. `objects` and `removed_object_ids` are legacy projections of the same changes for 1.x clients.
+5. Clients merge changes transactionally and advance their cursor to `end_revision`.
 
-### Client-Side Merging Strategy
+### Recovery rules
+
+- If `snapshot_required` is `true`, discard local deltas and request a fresh `scene_dump`.
+- If `scene_incarnation_id` differs from the client's stored value, the scene was reloaded or replaced; take a new dump.
+- If `start_revision` is greater than the client's cursor + 1, changes were missed; request a dump rather than guessing.
+- Apply changes in `revision` order and ignore duplicates at or below the cursor.
+- `device_id` identifies the authority; do not merge revisions from different devices into one cursor.
+
+### Client-side merging strategy
 
 ```python
-# Pseudocode for delta merging
-scene_graph = {}  # uuid → object_state
+# Pseudocode for revision-aware merging
+scene_graph = {}
+cursor = None  # (device_id, logical_scene_id, incarnation_id, revision)
+
+def handle_scene_dump(message):
+    payload = message["payload"]
+    scene_graph.clear()
+    for obj in payload["objects"]:
+        scene_graph[obj["uuid"]] = obj
+    global cursor
+    cursor = (
+        payload["device_id"],
+        payload["logical_scene_id"],
+        payload["scene_incarnation_id"],
+        payload["revision"],
+    )
 
 def handle_sync(message):
-    if message["is_delta"]:
-        # Merge: update only the objects present in the delta
-        for obj in message["objects"]:
-            uuid = obj["uuid"]
-            if uuid in scene_graph:
-                scene_graph[uuid].update(obj)
-            else:
-                scene_graph[uuid] = obj
-    else:
-        # Full replace
-        scene_graph.clear()
-        for obj in message["objects"]:
-            scene_graph[obj["uuid"]] = obj
+    identity = (message["device_id"], message["logical_scene_id"],
+                message["scene_incarnation_id"])
+    if cursor is None or identity != cursor[:3] or message["snapshot_required"]:
+        request_scene_dump()
+        return
+    if message["start_revision"] > cursor[3] + 1:
+        request_scene_dump()
+        return
 
-def handle_object_destroyed(message):
-    scene_graph.pop(message["uuid"], None)
+    for change in sorted(message["changes"], key=lambda c: c["revision"]):
+        if change["revision"] <= cursor[3]:
+            continue
+        if change["operation"] == "entity_removed":
+            scene_graph.pop(change["entity_id"], None)
+        else:
+            scene_graph[change["entity_id"]] = change["data"]
+
+    cursor = (*identity, message["end_revision"])
 ```
 
 ### Performance Implications
@@ -1290,7 +1364,7 @@ main().catch(console.error);
 | **Invalid JSON** | `JSON.parse` throws | Log and skip message |
 | **Unknown command type** | Server sends error response | Check `response.success` |
 | **Object not found** | Server sends error response | Check UUID validity |
-| **Prefab not registered** | Server sends error response | Check `list_spawnable_objects` |
+| **Prefab not registered** | Server sends error response | Check `LiveLinkManager.GetRegisteredPrefabNames()` or the MCP `list_spawnable_objects` tool |
 | **Server shutdown** | Close frame received | Reconnect if `reconnect: true` |
 
 ### 8.2 Reconnection Strategy
@@ -1344,240 +1418,47 @@ async def health_monitor(client, interval=30):
 
 ---
 
-## 9. Design Issues
+## 9. Security, Limits & Known Limitations
 
-The following issues were identified during code review of `LiveLinkServer.cs` and `PacketSchemas.cs`.
+### Authentication model
 
-### 9.1 Security
+| Deployment | Required configuration |
+|---|---|
+| Loopback development | `AllowUnauthenticatedLoopbackWebSocket = true` (default) permits native loopback clients without a credential |
+| Loopback with authentication | Set `WebSocketCredentialValidator`; clients send `Authorization: Bearer <credential>` |
+| Non-loopback | A credential validator is mandatory; startup fails without one |
+| Browser | Add the exact `Origin` with `SetWebSocketAllowedOrigins(...)` or the inspector; an empty list rejects every supplied Origin |
+| TLS | Terminate at a reverse proxy/Gateway; the listener itself speaks `ws://` |
 
-| # | Issue | Severity | Location |
-|---|-------|----------|----------|
-| S1 | **No authentication.** Any client that can reach the port can connect and issue commands (spawn, delete, transform). No token, API key, or origin check. | **Critical** | `LiveLinkServer.cs` |
-| S2 | **No TLS/WSS support.** All traffic is plaintext, vulnerable to eavesdropping and MITM on non-localhost deployments. | **High** | `LiveLinkServer.cs` |
-| S3 | **No origin validation.** The WebSocket handshake does not check `Origin` header, enabling CSWSH (Cross-Site WebSocket Hijacking) if the server is exposed to the web. | **High** | `LiveLinkServer.cs:PerformHandshakeAsync` |
-| S4 | **No rate limiting.** A single client can flood the server with commands, potentially causing frame drops or Unity main thread starvation. | **Medium** | `LiveLinkServer.cs` |
+The server stores no credentials. A validator failure is reported as 401 to the peer without distinguishing an internal error from invalid credentials.
 
-### 9.2 Protocol Robustness
+### Resource limits
 
-| # | Issue | Severity | Location |
-|---|-------|----------|----------|
-| P1 | **No WebSocket ping/pong at the protocol level.** The server does not send or respond to WebSocket-level ping frames (opcode `0x9`/`0xA`). This means network-level connection staleness is only detectable by TCP timeout, which can take minutes. The application-level `ping` type is not a substitute. | **High** | `LiveLinkServer.cs:ReadLoopAsync` |
-| P2 | **No message size limit.** A malicious or buggy client can send an arbitrarily large frame, causing out-of-memory. The `payloadLen` can be up to 2^63 bytes. | **High** | `LiveLinkServer.cs:ReadLoopAsync` |
-| P3 | **No frame fragmentation handling.** The code reads the FIN bit but does not accumulate continuation frames. A fragmented message will be processed as a partial message on the first frame, then the remaining frames will be misinterpreted. | **Medium** | `LiveLinkServer.cs:ReadLoopAsync` |
-| P4 | **No per-message compression.** `permessage-deflate` (RFC 7692) is not negotiated. Large scene dumps can be several MB of JSON. | **Low** | `LiveLinkServer.cs:PerformHandshakeAsync` |
-| P5 | **Silent exception swallowing in BroadcastAsync.** Send failures are caught with empty `catch { }`, making it impossible to detect disconnected clients or diagnose issues. | **Medium** | `LiveLinkServer.cs:BroadcastAsync` |
+| Limit | Default | Configurable |
+|---|---|---|
+| Message payload | 1 MiB | `LiveLinkServer.MaxPayloadBytes` |
+| Single frame payload | 256 KiB | `LiveLinkServer.MaxFramePayloadBytes` |
+| Fragments per message | 16 | `LiveLinkServer.MaxMessageFrames` |
+| Concurrent connections | 32 (hard cap 256) | `LiveLinkServer.MaxConnections` |
+| Idle timeout | 120 s | `LiveLinkServer.IdleTimeoutMilliseconds` |
+| Write timeout | 10 s | `LiveLinkServer.WriteTimeoutMilliseconds` |
 
-### 9.3 Architecture
+Connections above the limit receive HTTP 503. Oversized messages close with WebSocket code 1009; idle connections time out. Limits are checked before unbounded allocation where the framing layer allows it.
 
-| # | Issue | Severity | Location |
-|---|-------|----------|----------|
-| A1 | **Mixed concerns.** `LiveLinkServer.cs` contains WebSocket framing (RFC 6455), connection management, handshake logic, and message routing in a single 300+ line class. This makes testing and reuse difficult. | **Medium** | `LiveLinkServer.cs` |
-| A2 | **No protocol versioning.** There is no version field in messages or during the handshake. Breaking changes will silently break existing clients. | **Medium** | `PacketSchemas.cs`, `LiveLinkServer.cs` |
-| A3 | **OnMessageReceived fires on background thread.** Event handlers run on the TCP reader thread, not the Unity main thread. Consumers must be thread-safe or dispatch to main thread manually. While `MainThreadDispatcher` exists, the event itself doesn't enforce this. | **Medium** | `LiveLinkServer.cs:ReadLoopAsync` |
-| A4 | **No backpressure.** If a client reads slowly, the server's send buffer grows unboundedly. `BroadcastAsync` does not check or limit queue depth. | **Low** | `LiveLinkServer.cs:BroadcastAsync` |
-| A5 | **Guid-based UUIDs are not sortable.** `Guid.NewGuid().ToString("N")` produces random IDs with no temporal ordering, making debugging harder. Consider ULID or KSUID. | **Low** | `WebSocketConnection` constructor |
+### Current limitations
 
-### 9.4 Data Model
+- **No TLS or compression.** Use a TLS-terminating proxy and do not expose the raw listener to the public internet.
+- **No per-command rate limiter.** Connection, frame, message, idle and write bounds exist, but a client that stays within them can issue commands continuously. Add a proxy/application limiter for untrusted networks.
+- **No revision-resume command over WebSocket.** A reconnecting client either takes a new `scene_dump` or uses the host-side `SceneScanner.GetChangesSince` API. The packet already carries incarnations, revision ranges and ordered changes for clients that maintain their own cursor.
+- **Legacy command surface.** New integrations should call capabilities directly or use MCP. WebSocket commands remain for 1.x compatibility and pass through the same capability policy.
+- **Connection-scoped authorization.** Permissions are evaluated at the upgrade and on each capability call; there is no per-message re-authentication or token refresh.
+- **Entity identity is incarnation-local.** UUIDs do not survive a scene reload or process restart as durable asset IDs.
+- **No backpressure queue per client.** Broadcast is bounded by the connection count and a shared send lock; a slow client can delay a broadcast up to the write timeout before being closed.
+- **No protocol version negotiation.** The wire shape is the 1.x compatibility surface; unknown message types receive an error response.
 
-| # | Issue | Severity | Location |
-|---|-------|----------|----------|
-| D1 | **`response.data` is `JObject` (untyped).** Each command returns different data shapes, but the schema is not documented or typed. Consumers must know the expected shape per command. | **Medium** | `PacketSchemas.cs:ResponsePacket` |
-| D2 | **`transform` payload is fully optional.** All of `position`, `rotation`, `scale` can be null/omitted, but the server behavior for "no change" is not documented. Does it leave the value unchanged, or set it to zero? | **Low** | `PacketSchemas.cs:TransformPayload` |
-| D3 | **Rotation convention not documented.** The quaternion order `[x, y, z, w]` must be assumed from the code. Unity uses `[x, y, z, w]` internally, but many libraries default to `[w, x, y, z]`. | **Low** | `PacketSchemas.cs:TransformDTO` |
-| D4 | **`heartbeat` packet is defined but heartbeat sending is not visible in `LiveLinkServer.cs`.** It's unclear whether heartbeats are actually sent or if the type is dead code. | **Low** | `PacketSchemas.cs:HeartbeatPacket` |
-| D5 | **`ObjectSpawnedPacket` and `ObjectDestroyedPacket` are defined but their broadcast behavior is not documented.** It's unclear if all clients receive these or only the ones that didn't send the command. | **Low** | `PacketSchemas.cs` |
+### Migration note
 
-### 9.5 Reliability
-
-| # | Issue | Severity | Location |
-|---|-------|----------|----------|
-| R1 | **No command timeout on server.** If a command handler hangs (e.g., waiting for main thread), the client's response future will never resolve. | **Medium** | `LiveLinkServer.cs` |
-| R2 | **`ReadExactlyAsync` returns partial count without error.** If the stream closes mid-read, the function returns a short count. The caller checks `read < 2` for the header, but payload reads use `(int)payloadLen` which may silently produce a truncated message. | **Medium** | `LiveLinkServer.cs:ReadExactlyAsync` |
-| R3 | **No graceful shutdown.** `StopServer` disposes all connections immediately without sending close frames to clients. | **Low** | `LiveLinkServer.cs:StopServer` |
-
----
-
-## 10. Refactoring Suggestions
-
-### 10.1 Extract WebSocket Framing Layer
-
-Separate RFC 6455 framing into its own class (`WebSocketFramer`) that handles:
-- Frame encoding/decoding
-- Masking/unmasking
-- Ping/pong at the protocol level
-- Fragmentation/reassembly
-- Close handshake
-
-```csharp
-public class WebSocketFramer
-{
-    public async Task<WebSocketFrame> ReadFrameAsync(Stream stream, CancellationToken ct);
-    public Task WriteFrameAsync(Stream stream, WebSocketFrame frame, CancellationToken ct);
-    public Task SendPingAsync(Stream stream, byte[] payload, CancellationToken ct);
-    public Task SendCloseAsync(Stream stream, CloseStatus status, CancellationToken ct);
-}
-```
-
-### 10.2 Add Authentication Middleware
-
-Implement a simple token-based auth during the handshake:
-
-```csharp
-// Client sends token as query parameter or header
-ws://localhost:8080?token=abc123
-
-// Or in the upgrade request headers:
-// Authorization: Bearer abc123
-
-public class AuthConfig
-{
-    public string Token { get; set; }
-    public List<string> AllowedOrigins { get; set; }
-}
-```
-
-### 10.3 Add Protocol Versioning
-
-Include a version in the initial handshake or first message:
-
-```json
-// Server → Client (first message after scene_dump, or as part of it)
-{
-  "type": "handshake",
-  "protocol_version": "1.0.0",
-  "server_version": "0.5.0",
-  "capabilities": ["delta_sync", "spawn", "transform", "delete", "rename", "set_parent", "set_active", "gltf"]
-}
-```
-
-### 10.4 Typed Response Data
-
-Replace `JObject Data` with discriminated types:
-
-```csharp
-[JsonProperty("data")]
-public ResponseData Data { get; set; }
-
-[JsonConverter(typeof(ResponseDataConverter))]
-public class ResponseData
-{
-    [JsonProperty("uuid")] public string UUID { get; set; }
-    [JsonProperty("name")] public string Name { get; set; }
-    // Extend as needed
-}
-```
-
-Or use a generic approach:
-
-```csharp
-public class ResponsePacket<T> : BasePacket where T : class
-{
-    [JsonProperty("data")] public T Data { get; set; }
-}
-```
-
-### 10.5 Add Message Size Limits
-
-```csharp
-private const long MaxPayloadBytes = 10 * 1024 * 1024; // 10 MB
-
-// In ReadLoopAsync:
-if (payloadLen > MaxPayloadBytes)
-{
-    await SendCloseAsync(connection, CloseStatus.MessageTooBig, "Payload exceeds limit");
-    break;
-}
-```
-
-### 10.6 Implement WebSocket-Level Ping/Pong
-
-```csharp
-// In ReadLoopAsync, handle opcode 0x9 (Ping):
-case 0x9: // Ping
-    await SendFrameAsync(stream, payload, 0xA); // Pong with same payload
-    break;
-
-case 0xA: // Pong
-    // Update last-pong timestamp for connection health tracking
-    connection.LastPongReceived = DateTime.UtcNow;
-    break;
-```
-
-### 10.7 Add Rate Limiting
-
-```csharp
-public class RateLimiter
-{
-    private readonly int _maxMessagesPerSecond;
-    private readonly SemaphoreSlim _semaphore;
-
-    public async Task<bool> TryAcquire(string clientId)
-    {
-        // Token bucket or sliding window per client
-    }
-}
-```
-
-### 10.8 Structured Logging
-
-Replace `Debug.Log` with structured logging that includes connection ID, message type, and timing:
-
-```csharp
-public interface ILiveLinkLogger
-{
-    void ClientConnected(string connectionId, string remoteAddress);
-    void ClientDisconnected(string connectionId, int remainingClients);
-    void MessageReceived(string connectionId, string messageType, int payloadSize);
-    void CommandProcessed(string connectionId, string commandType, string requestId, bool success, TimeSpan duration);
-    void Error(string connectionId, Exception ex, string context);
-}
-```
-
-### 10.9 Graceful Shutdown
-
-```csharp
-public async Task StopServerAsync()
-{
-    _isRunning = false;
-    _cancellationTokenSource?.Cancel();
-
-    // Send close frames to all clients
-    var closeTasks = new List<Task>();
-    lock (_clientsLock)
-    {
-        foreach (var client in _connectedClients)
-        {
-            closeTasks.Add(client.CloseAsync());
-        }
-    }
-    await Task.WhenAll(closeTasks);
-
-    lock (_clientsLock) _connectedClients.Clear();
-    _listener?.Stop();
-}
-```
-
-### 10.10 Separate Concerns into Distinct Classes
-
-```
-LiveLink/
-├── Network/
-│   ├── WebSocketFramer.cs       # RFC 6455 frame encoding/decoding
-│   ├── WebSocketConnection.cs   # Single connection lifecycle
-│   ├── WebSocketServer.cs       # TCP listener + connection pool
-│   ├── AuthMiddleware.cs        # Authentication
-│   └── RateLimiter.cs           # Per-client rate limiting
-├── Protocol/
-│   ├── PacketSchemas.cs         # DTOs (existing)
-│   ├── PacketSerializer.cs      # Serialization (extract from PacketSchemas)
-│   └── ProtocolVersion.cs       # Version constants + negotiation
-└── Handlers/
-    ├── ICommandHandler.cs        # Interface
-    ├── SpawnHandler.cs
-    ├── TransformHandler.cs
-    ├── DeleteHandler.cs
-    └── ...
-```
+2.0 maps legacy commands to `CapabilityRuntime`. External mutation and external side effects are denied by default, so a 1.x client that previously spawned or transformed objects will now receive a policy denial unless the host enables the corresponding permissions. Review `AllowExternalStateMutations` and `AllowExternalSideEffects` before upgrading.
 
 ---
 
@@ -1595,7 +1476,7 @@ LiveLink/
 
 | Field | JSON Key | Type | Description |
 |-------|----------|------|-------------|
-| UUID | `uuid` | `string` | Unique identifier (32 hex chars, no dashes) |
+| UUID | `uuid` | `string` | Incarnation-local identifier (32 hex chars, no dashes) |
 | ParentUUID | `parent_uuid` | `string?` | Parent object UUID, `null` for scene root |
 | Name | `name` | `string` | GameObject name |
 | Transform | `transform` | `TransformDTO` | Transform data |
@@ -1629,11 +1510,12 @@ scipy_quat = [unity_quat[3], unity_quat[0], unity_quat[1], unity_quat[2]]
 │                                                             │
 │  CONNECT:     ws://localhost:8080                            │
 │  PROTOCOL:    JSON over WebSocket (RFC 6455)                │
-│  AUTH:        None                                          │
+│  AUTH:        Bearer for non-loopback; Origin allow list    │
+│  LIMITS:      1 MiB message / 256 KiB frame / 32 clients    │
 │                                                             │
 │  ── Server → Client (automatic) ──                          │
-│  scene_dump   Full scene hierarchy (on connect)             │
-│  sync         Delta update (periodic)                       │
+│  scene_dump   Full scene + incarnation + revision           │
+│  sync         Ordered changes + legacy object projection    │
 │  heartbeat    Keep-alive with client count                  │
 │  response     Command result                                │
 │  object_spawned   Spawn notification                        │

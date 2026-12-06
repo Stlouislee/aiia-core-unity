@@ -1,11 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.AI;
 using ModelContextProtocol.Client;
 using UnityEngine;
+
+[assembly: InternalsVisibleTo("LiveLink.Unity.Tests")]
 
 namespace LiveLink.Agent
 {
@@ -14,9 +19,56 @@ namespace LiveLink.Agent
     /// </summary>
     internal static class AgentMcpClientFactory
     {
-        internal static Task<McpClient> CreateLocalClientAsync(string endpoint, AgentMcpHttpTransportMode transportMode, float timeoutSeconds, CancellationToken cancellationToken)
+        private sealed class LocalMcpRequestHandler : DelegatingHandler
         {
-            return CreateHttpClientAsync("LiveLink MCP", endpoint, transportMode, null, timeoutSeconds, cancellationToken);
+            private readonly Uri _endpoint;
+            private readonly bool _allowMutation;
+
+            public LocalMcpRequestHandler(Uri endpoint, bool allowMutation)
+                : base(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false })
+            {
+                _endpoint = endpoint;
+                _allowMutation = allowMutation;
+            }
+
+            protected override Task<HttpResponseMessage> SendAsync(
+                HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                if (request.RequestUri.GetLeftPart(UriPartial.Authority) !=
+                    _endpoint.GetLeftPart(UriPartial.Authority))
+                    throw new HttpRequestException("LocalMcp cannot send credentials to another endpoint.");
+
+                CapabilityAIFunction.SessionCallContext session = CapabilityAIFunction.CurrentSession;
+                if (request.Method == HttpMethod.Post)
+                {
+                    request.Headers.Add("X-AIIA-Allow-Mutation",
+                        _allowMutation && (session == null || session.AllowMutation) ? "true" : "false");
+                    if (session != null)
+                    {
+                        request.Headers.Add("X-AIIA-Origin", "a2a");
+                        request.Headers.Add("X-AIIA-Principal", EncodeMetadata(session.PrincipalId));
+                        request.Headers.Add("X-AIIA-Session-Id", EncodeMetadata(session.SessionId));
+                        if (!session.IsAuthenticated) request.Headers.Add("X-AIIA-Anonymous", "true");
+                    }
+                }
+                return base.SendAsync(request, cancellationToken);
+            }
+
+            private static string EncodeMetadata(string value) =>
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+        }
+
+        internal static Task<McpClient> CreateLocalClientAsync(
+            string endpoint,
+            AgentMcpHttpTransportMode transportMode,
+            float timeoutSeconds,
+            CancellationToken cancellationToken,
+            string localAgentCredential,
+            bool allowMutation)
+        {
+            return CreateHttpClientAsync(
+                "LiveLink MCP", endpoint, transportMode, null, timeoutSeconds, cancellationToken,
+                localAgentCredential, allowMutation);
         }
 
         internal static Task<McpClient> CreateExternalClientAsync(AgentExternalMcpServerConfig config, CancellationToken cancellationToken)
@@ -78,7 +130,15 @@ namespace LiveLink.Agent
             return result;
         }
 
-        private static Task<McpClient> CreateHttpClientAsync(string displayName, string endpoint, AgentMcpHttpTransportMode transportMode, IReadOnlyList<AgentNamedValue> headers, float timeoutSeconds, CancellationToken cancellationToken)
+        private static async Task<McpClient> CreateHttpClientAsync(
+            string displayName,
+            string endpoint,
+            AgentMcpHttpTransportMode transportMode,
+            IReadOnlyList<AgentNamedValue> headers,
+            float timeoutSeconds,
+            CancellationToken cancellationToken,
+            string localAgentCredential = null,
+            bool allowLocalMutation = false)
         {
             if (string.IsNullOrWhiteSpace(endpoint))
                 throw new InvalidOperationException("HTTP MCP endpoint is required.");
@@ -91,21 +151,35 @@ namespace LiveLink.Agent
                 Math.Max(1f, timeoutSeconds)));
 
             Dictionary<string, string> additionalHeaders = ToDictionary(headers);
-            if (string.Equals(displayName, "LiveLink MCP", StringComparison.OrdinalIgnoreCase))
+            Uri address = new Uri(endpoint, UriKind.Absolute);
+            if (localAgentCredential != null)
             {
-                additionalHeaders["X-LiveLink-Consumer"] = "embedded-agent";
+                if (!address.IsLoopback || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
+                    throw new InvalidOperationException("LocalMcp credentials require a loopback HTTP endpoint.");
+                additionalHeaders["X-LiveLink-Agent-Credential"] = localAgentCredential;
             }
 
-            var transport = new HttpClientTransport(new HttpClientTransportOptions
+            var options = new HttpClientTransportOptions
             {
                 Name = string.IsNullOrWhiteSpace(displayName) ? "MCP HTTP" : displayName,
-                Endpoint = new Uri(endpoint),
+                Endpoint = address,
                 TransportMode = ConvertHttpTransportMode(transportMode),
                 ConnectionTimeout = TimeSpan.FromSeconds(Math.Max(1f, timeoutSeconds)),
                 AdditionalHeaders = additionalHeaders
-            });
-
-            return McpClient.CreateAsync(transport, cancellationToken: cancellationToken);
+            };
+            var transport = localAgentCredential == null
+                ? new HttpClientTransport(options)
+                : new HttpClientTransport(options, new HttpClient(new LocalMcpRequestHandler(address, allowLocalMutation)),
+                    ownsHttpClient: true);
+            try
+            {
+                return await McpClient.CreateAsync(transport, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                await transport.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
         }
 
         private static Task<McpClient> CreateStdioClientAsync(AgentExternalMcpServerConfig config, CancellationToken cancellationToken)
