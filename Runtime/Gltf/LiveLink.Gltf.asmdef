@@ -1,0 +1,26 @@
+{
+  "name": "LiveLink.Gltf",
+  "rootNamespace": "LiveLink.Gltf",
+  "references": [
+    "LiveLink",
+    "AIIA.Core",
+    "glTFast"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "LIVELINK_GLTFAST"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.cloud.gltfast",
+      "expression": "6.1.0",
+      "define": "LIVELINK_GLTFAST"
+    }
+  ],
+  "noEngineReferences": false
+}

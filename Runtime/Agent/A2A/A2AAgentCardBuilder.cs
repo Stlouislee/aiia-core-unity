@@ -60,8 +60,8 @@ namespace LiveLink.Agent.A2A
                     new A2AInterface
                     {
                         Url = endpointUrl,
-                        ProtocolBinding = "HTTP+JSON",
-                        ProtocolVersion = "1.0"
+                        ProtocolBinding = A2AProtocol.JsonRpcProtocolBinding,
+                        ProtocolVersion = A2AProtocol.Version
                     }
                 },
                 Skills = skills,

@@ -1,0 +1,1586 @@
+{
+  "schema": "livelink.dependency-lock/v1",
+  "package": {
+    "name": "com.livelink.core",
+    "version": "2.0.0",
+    "unity": "6000.2",
+    "unityRelease": "14f1"
+  },
+  "hashAlgorithm": "SHA-256",
+  "productionAssemblies": [
+    {
+      "path": "Runtime/Plugins/AgentFramework/Google.Protobuf.dll",
+      "fileName": "Google.Protobuf.dll",
+      "assemblyName": "Google.Protobuf",
+      "assemblyVersion": "3.30.2.0",
+      "culture": "neutral",
+      "publicKeyToken": "a7d26565bac4d604",
+      "fileVersion": "3.30.2.0",
+      "informationalVersion": "3.30.2+43e1626812c1b543e56a7bec59dc09eb18248bd2",
+      "nugetPackageVersion": "3.30.2",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.1.1"
+        },
+        {
+          "name": "System.Runtime.CompilerServices.Unsafe",
+          "version": "4.0.4.1"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        }
+      ],
+      "byteLength": 489568,
+      "sha256": "80ef9e5732168ca79bf5e89b5a7483f46c891b2a729bbc9f338aeec41232b7bf"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Agents.AI.Abstractions.dll",
+      "fileName": "Microsoft.Agents.AI.Abstractions.dll",
+      "assemblyName": "Microsoft.Agents.AI.Abstractions",
+      "assemblyVersion": "1.3.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "f300afd708cefcd3",
+      "fileVersion": "1.3.0.0",
+      "informationalVersion": "1.3.0+b084d0461d74ed282e4d5431e9581e9371aece32",
+      "nugetPackageVersion": "1.3.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.AI.Abstractions",
+          "version": "10.5.0.0"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "10.0.0.6"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.1.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Text.Encodings.Web",
+          "version": "10.0.0.0"
+        }
+      ],
+      "byteLength": 241976,
+      "sha256": "aaab79fcc7eb6879d245220f814bf4b8cb65480f50dc25efa6748fa705a9a0d9"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Agents.AI.dll",
+      "fileName": "Microsoft.Agents.AI.dll",
+      "assemblyName": "Microsoft.Agents.AI",
+      "assemblyVersion": "1.3.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "f300afd708cefcd3",
+      "fileVersion": "1.3.0.0",
+      "informationalVersion": "1.3.0+b084d0461d74ed282e4d5431e9581e9371aece32",
+      "nugetPackageVersion": "1.3.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.AI",
+          "version": "10.5.0.0"
+        },
+        {
+          "name": "Microsoft.Agents.AI.Abstractions",
+          "version": "1.3.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.AI.Abstractions",
+          "version": "10.5.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Compliance.Abstractions",
+          "version": "10.5.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "10.0.0.6"
+        },
+        {
+          "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.1.0"
+        },
+        {
+          "name": "System.Threading.Channels",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.VectorData.Abstractions",
+          "version": "9.0.0.0"
+        },
+        {
+          "name": "System.Diagnostics.DiagnosticSource",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.ML.Tokenizers",
+          "version": "1.0.0.0"
+        },
+        {
+          "name": "System.Text.Encodings.Web",
+          "version": "10.0.0.0"
+        }
+      ],
+      "byteLength": 317240,
+      "sha256": "e0323a4c01d50789818d7a6f27169df47b68baf76c15991bd0073351cb0d2672"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Bcl.AsyncInterfaces.dll",
+      "fileName": "Microsoft.Bcl.AsyncInterfaces.dll",
+      "assemblyName": "Microsoft.Bcl.AsyncInterfaces",
+      "assemblyVersion": "10.0.0.6",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "10.0.626.17701",
+      "informationalVersion": "10.0.6+47fb725acf5d7094af51aebbb5b7e5c44a3b2a77",
+      "nugetPackageVersion": "10.0.6",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.1.0.0"
+        }
+      ],
+      "byteLength": 20792,
+      "sha256": "78d9d934d2b90c0b6dc4c6bf30151649ee94fa85c8ccc47480ab9ddb427361a9"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Bcl.HashCode.dll",
+      "fileName": "Microsoft.Bcl.HashCode.dll",
+      "assemblyName": "Microsoft.Bcl.HashCode",
+      "assemblyVersion": "6.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "6.0.24.56208",
+      "informationalVersion": "6.0.0+d0c2a5a83211e271826172a6b0510c25a52dbd53",
+      "nugetPackageVersion": "6.0.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        }
+      ],
+      "byteLength": 26920,
+      "sha256": "52cc2a8d5041a28e3a535f91ce60bf8891a5148058305f1fb108ad612dbbe00e"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Bcl.Memory.dll",
+      "fileName": "Microsoft.Bcl.Memory.dll",
+      "assemblyName": "Microsoft.Bcl.Memory",
+      "assemblyVersion": "10.0.0.4",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "10.0.426.12010",
+      "informationalVersion": "10.0.4+80d3e14f5e08b4888f464e3cd0d0b2445b63ec46",
+      "nugetPackageVersion": "10.0.4",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.1.0.0"
+        },
+        {
+          "name": "System.Runtime.CompilerServices.Unsafe",
+          "version": "6.0.0.0"
+        }
+      ],
+      "byteLength": 74512,
+      "sha256": "fc858c3f8a6d60f3a455cefc4970255957a40058438de7c50562bd65416a91e4"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Bcl.Numerics.dll",
+      "fileName": "Microsoft.Bcl.Numerics.dll",
+      "assemblyName": "Microsoft.Bcl.Numerics",
+      "assemblyVersion": "10.0.0.3",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.1.0.0"
+        }
+      ],
+      "byteLength": 19768,
+      "sha256": "e5ef0f678c83e758b3ec4e3573433822561e47cd8d6c1a42d03201c56fe5b494"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.AI.Abstractions.dll",
+      "fileName": "Microsoft.Extensions.AI.Abstractions.dll",
+      "assemblyName": "Microsoft.Extensions.AI.Abstractions",
+      "assemblyVersion": "10.5.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "31bf3856ad364e35",
+      "fileVersion": "10.500.26.21304",
+      "informationalVersion": "10.5.0+958df529b628f62daa615dba271f42e2225d7a97",
+      "nugetPackageVersion": "10.5.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "10.0.0.6"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.1.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Text.Encodings.Web",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Runtime.CompilerServices.Unsafe",
+          "version": "6.0.0.0"
+        }
+      ],
+      "byteLength": 671264,
+      "sha256": "a7d9ed54a8d6d75aecab5c4460ae6b2daf69a33c8519c7b5ae2ba1a97e618e69"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.AI.dll",
+      "fileName": "Microsoft.Extensions.AI.dll",
+      "assemblyName": "Microsoft.Extensions.AI",
+      "assemblyVersion": "10.5.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "31bf3856ad364e35",
+      "fileVersion": "10.500.26.21304",
+      "informationalVersion": "10.5.0+958df529b628f62daa615dba271f42e2225d7a97",
+      "nugetPackageVersion": "10.5.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.AI.Abstractions",
+          "version": "10.5.0.0"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "10.0.0.6"
+        },
+        {
+          "name": "System.Threading.Channels",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.1.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Caching.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Diagnostics.DiagnosticSource",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Text.Encodings.Web",
+          "version": "10.0.0.0"
+        }
+      ],
+      "byteLength": 559648,
+      "sha256": "2a79fd59a1d09ac8db56d3b782bc276eef22b553d712207c66c0bfd3b4c28ca4"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.AI.OpenAI.dll",
+      "fileName": "Microsoft.Extensions.AI.OpenAI.dll",
+      "assemblyName": "Microsoft.Extensions.AI.OpenAI",
+      "assemblyVersion": "10.3.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "31bf3856ad364e35",
+      "fileVersion": "10.300.26.10911",
+      "informationalVersion": "10.3.0+1055487872e1fa424d49f70355405796f9c3a8e3",
+      "nugetPackageVersion": "10.3.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "OpenAI",
+          "version": "2.8.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.AI.Abstractions",
+          "version": "10.3.0.0"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "10.0.0.3"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.ClientModel",
+          "version": "1.8.1.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.1.0"
+        },
+        {
+          "name": "System.Memory.Data",
+          "version": "8.0.0.1"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Text.Encodings.Web",
+          "version": "10.0.0.0"
+        }
+      ],
+      "byteLength": 217160,
+      "sha256": "803154e3eebf36682ec5705a4553b4e075a95d64c4e7e493a9cefaf986a6b998"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Caching.Abstractions.dll",
+      "fileName": "Microsoft.Extensions.Caching.Abstractions.dll",
+      "assemblyName": "Microsoft.Extensions.Caching.Abstractions",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "adb9793829ddae60",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.1.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Primitives",
+          "version": "10.0.0.0"
+        }
+      ],
+      "byteLength": 41736,
+      "sha256": "6831eb898ef7d886d12cdab523ed6b5212eae3731e5c97749ab32f59e3519211"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Compliance.Abstractions.dll",
+      "fileName": "Microsoft.Extensions.Compliance.Abstractions.dll",
+      "assemblyName": "Microsoft.Extensions.Compliance.Abstractions",
+      "assemblyVersion": "10.5.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "31bf3856ad364e35",
+      "fileVersion": "10.500.26.21304",
+      "informationalVersion": "10.5.0+958df529b628f62daa615dba271f42e2225d7a97",
+      "nugetPackageVersion": "10.5.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "8.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.1.2"
+        },
+        {
+          "name": "Microsoft.Bcl.HashCode",
+          "version": "1.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.ObjectPool",
+          "version": "8.0.0.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Runtime.CompilerServices.Unsafe",
+          "version": "4.0.4.1"
+        }
+      ],
+      "byteLength": 47688,
+      "sha256": "aeca86a04c6726368efb464c9bb0d144a165fc4e52700f71f1da3b64877c2997"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Configuration.Abstractions.dll",
+      "fileName": "Microsoft.Extensions.Configuration.Abstractions.dll",
+      "assemblyName": "Microsoft.Extensions.Configuration.Abstractions",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "adb9793829ddae60",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Primitives",
+          "version": "10.0.0.0"
+        }
+      ],
+      "byteLength": 32528,
+      "sha256": "636907558a2633950886b9f97c3732f1e88cf3fc1e31f89c66ab516542f7f289"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+      "fileName": "Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+      "assemblyName": "Microsoft.Extensions.DependencyInjection.Abstractions",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "adb9793829ddae60",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.1.0.0"
+        }
+      ],
+      "byteLength": 66824,
+      "sha256": "8dbbc4d07b1fd3f9d6ec9be13c1a619cdc88b5ad0a26392bbff6edeb62e1c942"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Diagnostics.Abstractions.dll",
+      "fileName": "Microsoft.Extensions.Diagnostics.Abstractions.dll",
+      "assemblyName": "Microsoft.Extensions.Diagnostics.Abstractions",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "adb9793829ddae60",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Diagnostics.DiagnosticSource",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Options",
+          "version": "10.0.0.0"
+        }
+      ],
+      "byteLength": 36144,
+      "sha256": "903a58dd6f88894366ed9ee8eaa3ef33aa613e8e7b1a616f96e1b1e844ee7337"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.FileProviders.Abstractions.dll",
+      "fileName": "Microsoft.Extensions.FileProviders.Abstractions.dll",
+      "assemblyName": "Microsoft.Extensions.FileProviders.Abstractions",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "adb9793829ddae60",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Primitives",
+          "version": "10.0.0.0"
+        }
+      ],
+      "byteLength": 27408,
+      "sha256": "3e1ba989c4d6c18ed022429d4bd3db182a64964ad5994b52dcd15de8d361447f"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Hosting.Abstractions.dll",
+      "fileName": "Microsoft.Extensions.Hosting.Abstractions.dll",
+      "assemblyName": "Microsoft.Extensions.Hosting.Abstractions",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "adb9793829ddae60",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.1.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Configuration.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Diagnostics.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.FileProviders.Abstractions",
+          "version": "10.0.0.0"
+        }
+      ],
+      "byteLength": 59144,
+      "sha256": "657e0036dbc3b118ed2c23564b488a2a7ccdac0e57651e147fa2e75532394326"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Logging.Abstractions.dll",
+      "fileName": "Microsoft.Extensions.Logging.Abstractions.dll",
+      "assemblyName": "Microsoft.Extensions.Logging.Abstractions",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "adb9793829ddae60",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Diagnostics.DiagnosticSource",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        }
+      ],
+      "byteLength": 70456,
+      "sha256": "1fc03424101e21d974b007e1f62d9e27d2c925a7729782d6ace287c0d8cc0cca"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.ObjectPool.dll",
+      "fileName": "Microsoft.Extensions.ObjectPool.dll",
+      "assemblyName": "Microsoft.Extensions.ObjectPool",
+      "assemblyVersion": "8.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "adb9793829ddae60",
+      "fileVersion": "8.0.2626.16911",
+      "informationalVersion": "8.0.26+829dd6d36442c2bcf83ebfc9d4159b7ecc15c2ff",
+      "nugetPackageVersion": "8.0.26",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        }
+      ],
+      "byteLength": 25352,
+      "sha256": "96dfa66bb037f0100e93b57210f6445a65ee24072536144a6efe567b276e341d"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Options.dll",
+      "fileName": "Microsoft.Extensions.Options.dll",
+      "assemblyName": "Microsoft.Extensions.Options",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "adb9793829ddae60",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.1.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Primitives",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.ComponentModel.Annotations",
+          "version": "5.0.0.0"
+        }
+      ],
+      "byteLength": 70960,
+      "sha256": "d54e0869a366a88cdf670493aad096a66009587d821b9157bb1447394718e058"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.Primitives.dll",
+      "fileName": "Microsoft.Extensions.Primitives.dll",
+      "assemblyName": "Microsoft.Extensions.Primitives",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "adb9793829ddae60",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Runtime.CompilerServices.Unsafe",
+          "version": "6.0.0.0"
+        }
+      ],
+      "byteLength": 51472,
+      "sha256": "3cc6ae4739180484c58a7a7fb5f6b1b15528301e758da9ecb04db141824e779a"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.VectorData.Abstractions.dll",
+      "fileName": "Microsoft.Extensions.VectorData.Abstractions.dll",
+      "assemblyName": "Microsoft.Extensions.VectorData.Abstractions",
+      "assemblyVersion": "9.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "f300afd708cefcd3",
+      "fileVersion": "9.0.0.0",
+      "informationalVersion": "1.60.0+dd8244f0283d57cbf3611ff7a5ca5a770d25c2e2",
+      "nugetPackageVersion": "9.7.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.AI.Abstractions",
+          "version": "9.5.0.0"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "9.0.0.5"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.0.1"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "8.0.0.0"
+        }
+      ],
+      "byteLength": 87584,
+      "sha256": "9d09d2462c1c94130d61c2217c7df75b72a9ae65e7219cfae6d5c2975cada3ee"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/Microsoft.ML.Tokenizers.dll",
+      "fileName": "Microsoft.ML.Tokenizers.dll",
+      "assemblyName": "Microsoft.ML.Tokenizers",
+      "assemblyVersion": "1.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "3.0.26.16002",
+      "informationalVersion": "3.0.0-preview.26160.2+def7a4a0341070ae4f2b00ec3062069b7d2307b3",
+      "nugetPackageVersion": "3.0.0-preview.26160.2",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "Microsoft.Bcl.Memory",
+          "version": "9.0.0.4"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.0.1"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "9.0.0.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "Microsoft.Bcl.HashCode",
+          "version": "6.0.0.0"
+        }
+      ],
+      "byteLength": 264496,
+      "sha256": "4ffcb36a59decb0e10bbaaab4938106784df55d8e373463f871a4710055ca229"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/ModelContextProtocol.Core.dll",
+      "fileName": "ModelContextProtocol.Core.dll",
+      "assemblyName": "ModelContextProtocol.Core",
+      "assemblyVersion": "1.1.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "1.1.0.0",
+      "informationalVersion": "1.1.0+ca040d77ec885fc7ac7649487722adaf33a4fd3f",
+      "nugetPackageVersion": "1.1.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.1.0"
+        },
+        {
+          "name": "Microsoft.Extensions.AI.Abstractions",
+          "version": "10.3.0.0"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "10.0.0.3"
+        },
+        {
+          "name": "System.Diagnostics.DiagnosticSource",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Net.ServerSentEvents",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Threading.Channels",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Text.Encodings.Web",
+          "version": "10.0.0.0"
+        }
+      ],
+      "byteLength": 1204736,
+      "sha256": "26f6316f47cbef7de666912aec7b63449f4a86254e1f40243eff823fc7b97c63"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/ModelContextProtocol.dll",
+      "fileName": "ModelContextProtocol.dll",
+      "assemblyName": "ModelContextProtocol",
+      "assemblyVersion": "1.1.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "1.1.0.0",
+      "informationalVersion": "1.1.0+ca040d77ec885fc7ac7649487722adaf33a4fd3f",
+      "nugetPackageVersion": "1.1.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Options",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "ModelContextProtocol.Core",
+          "version": "1.1.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Hosting.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Caching.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.1.0"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "10.0.0.3"
+        },
+        {
+          "name": "System.Net.ServerSentEvents",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Threading.Channels",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        }
+      ],
+      "byteLength": 111616,
+      "sha256": "a5694660e8810669f98e35d3561eba820abc17b0342ef8671fcc7f4b7d7c4f2e"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/OpenAI.dll",
+      "fileName": "OpenAI.dll",
+      "assemblyName": "OpenAI",
+      "assemblyVersion": "2.8.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "b4187f3e65366280",
+      "fileVersion": "2.8.0.0",
+      "informationalVersion": "2.8.0+8639c48b359cb3b6b5b9e072116db68e73954717",
+      "nugetPackageVersion": "2.8.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.ClientModel",
+          "version": "1.8.1.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.0.1"
+        },
+        {
+          "name": "System.Memory.Data",
+          "version": "8.0.0.1"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "9.0.0.9"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "8.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.1.2"
+        },
+        {
+          "name": "System.Net.ServerSentEvents",
+          "version": "9.0.0.9"
+        },
+        {
+          "name": "System.Diagnostics.DiagnosticSource",
+          "version": "8.0.0.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        }
+      ],
+      "byteLength": 4335056,
+      "sha256": "41faf3baec268dfbe0337d8b9649aad40cda260801eceb22a0c1182db0b8f281"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Buffers.dll",
+      "fileName": "System.Buffers.dll",
+      "assemblyName": "System.Buffers",
+      "assemblyVersion": "4.0.2.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "4.600.125.16908",
+      "informationalVersion": "4.6.1+6b84308c9ad012f53240d72c1d716d7e42546483",
+      "nugetPackageVersion": "4.6.1",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        }
+      ],
+      "byteLength": 23832,
+      "sha256": "aa4d023d710b7dab42ccce349491a4f5e2cee51ee858fac5e4856a72f174d433"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.ClientModel.dll",
+      "fileName": "System.ClientModel.dll",
+      "assemblyName": "System.ClientModel",
+      "assemblyVersion": "1.8.1.0",
+      "culture": "neutral",
+      "publicKeyToken": "92742159e12e44c8",
+      "fileVersion": "1.800.125.56003",
+      "informationalVersion": "1.8.1+8009447c9a15f1a8256bf98960fa67217961719d",
+      "nugetPackageVersion": "1.8.1",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.0.1"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "8.0.0.0"
+        },
+        {
+          "name": "System.Memory.Data",
+          "version": "8.0.0.1"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "8.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.1.2"
+        },
+        {
+          "name": "Microsoft.Extensions.Logging.Abstractions",
+          "version": "8.0.0.0"
+        },
+        {
+          "name": "System.Diagnostics.DiagnosticSource",
+          "version": "8.0.0.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Text.Encodings.Web",
+          "version": "8.0.0.0"
+        }
+      ],
+      "byteLength": 234528,
+      "sha256": "e06d4e659599521f61a41f8d5cdfa055cab3ce1ba12ee2c12fa3d187651e6778"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.ComponentModel.Annotations.dll",
+      "fileName": "System.ComponentModel.Annotations.dll",
+      "assemblyName": "System.ComponentModel.Annotations",
+      "assemblyVersion": "5.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "b03f5f7f11d50a3a",
+      "fileVersion": "5.0.20.51904",
+      "informationalVersion": "5.0.0+cf258a14b70ad9069470a108f13765e0e5988f51",
+      "nugetPackageVersion": "5.0.0",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.1.0.0"
+        }
+      ],
+      "byteLength": 89992,
+      "sha256": "c46069e29ad23fee7f5d2ced736ffea27b0177f82341296d9af6325acf821c69"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Diagnostics.DiagnosticSource.dll",
+      "fileName": "System.Diagnostics.DiagnosticSource.dll",
+      "assemblyName": "System.Diagnostics.DiagnosticSource",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Runtime.CompilerServices.Unsafe",
+          "version": "6.0.0.0"
+        }
+      ],
+      "byteLength": 210232,
+      "sha256": "9137a2621f11f561d2d70dabc6efdadf1470ae0eab701a74b68cd415b4fbd85c"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.IO.Pipelines.dll",
+      "fileName": "System.IO.Pipelines.dll",
+      "assemblyName": "System.IO.Pipelines",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.1.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        }
+      ],
+      "byteLength": 85816,
+      "sha256": "e3e406eaddec3c2de15ccd52e200341ad36305431ee3646220fc8db54f4b9d01"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Memory.Data.dll",
+      "fileName": "System.Memory.Data.dll",
+      "assemblyName": "System.Memory.Data",
+      "assemblyVersion": "10.0.0.1",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "10.0.125.57005",
+      "informationalVersion": "10.0.1+fad253f51b461736dfd3cd9c15977bb7493becef",
+      "nugetPackageVersion": "10.0.1",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Text.Json",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        }
+      ],
+      "byteLength": 38664,
+      "sha256": "44c00fe75e4dcebe721beca4f4d0e53f34d853340b2a51b2137cd8fa7b9bf683"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Memory.dll",
+      "fileName": "System.Memory.dll",
+      "assemblyName": "System.Memory",
+      "assemblyVersion": "4.0.2.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "4.600.325.20307",
+      "informationalVersion": "4.6.3+f62ca0009b038cab4725a720f386623a969d73ad",
+      "nugetPackageVersion": "4.6.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Numerics.Vectors",
+          "version": "4.1.3.0"
+        },
+        {
+          "name": "System.Runtime.CompilerServices.Unsafe",
+          "version": "6.0.0.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        }
+      ],
+      "byteLength": 145176,
+      "sha256": "9052f3b6f64b7b70e54fa417e46027de1320de0713881fccbcb427ecedda287a"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Net.ServerSentEvents.dll",
+      "fileName": "System.Net.ServerSentEvents.dll",
+      "assemblyName": "System.Net.ServerSentEvents",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.1.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "10.0.0.3"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        }
+      ],
+      "byteLength": 51512,
+      "sha256": "7479b34f0b534cf35d9887e79c954df8851c5b571bd4ef6745deada4588f9484"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Numerics.Tensors.dll",
+      "fileName": "System.Numerics.Tensors.dll",
+      "assemblyName": "System.Numerics.Tensors",
+      "assemblyVersion": "10.0.0.3",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Numerics.Vectors",
+          "version": "4.1.3.0"
+        },
+        {
+          "name": "Microsoft.Bcl.Numerics",
+          "version": "10.0.0.3"
+        },
+        {
+          "name": "System.Runtime.CompilerServices.Unsafe",
+          "version": "6.0.0.0"
+        }
+      ],
+      "byteLength": 98056,
+      "sha256": "df65fdb10f5a436bc8974d25497ece6caa28e14032cc64db524157878b5ed5b4"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Numerics.Vectors.dll",
+      "fileName": "System.Numerics.Vectors.dll",
+      "assemblyName": "System.Numerics.Vectors",
+      "assemblyVersion": "4.1.3.0",
+      "culture": "neutral",
+      "publicKeyToken": "b03f5f7f11d50a3a",
+      "fileVersion": "4.600.125.16908",
+      "informationalVersion": "4.6.1+6b84308c9ad012f53240d72c1d716d7e42546483",
+      "nugetPackageVersion": "4.6.1",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        }
+      ],
+      "byteLength": 159496,
+      "sha256": "a87fc942c07846ca9b53119dc300a935d67f05578909987d19645f1d02764417"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Runtime.CompilerServices.Unsafe.dll",
+      "fileName": "System.Runtime.CompilerServices.Unsafe.dll",
+      "assemblyName": "System.Runtime.CompilerServices.Unsafe",
+      "assemblyVersion": "6.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "b03f5f7f11d50a3a",
+      "fileVersion": "6.100.225.20307",
+      "informationalVersion": "6.1.2+f62ca0009b038cab4725a720f386623a969d73ad",
+      "nugetPackageVersion": "6.1.2",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        }
+      ],
+      "byteLength": 19256,
+      "sha256": "fd67abc4c4af10affbcd42fd68a2a7bc361b26714afe6965d4d0d139459d8297"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Text.Encodings.Web.dll",
+      "fileName": "System.Text.Encodings.Web.dll",
+      "assemblyName": "System.Text.Encodings.Web",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Runtime.CompilerServices.Unsafe",
+          "version": "6.0.0.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        }
+      ],
+      "byteLength": 87816,
+      "sha256": "eb0de3e7a54cb63d6756dc7aaf075d9373cc8751ccd841028b5b00f5003e18e8"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Text.Json.dll",
+      "fileName": "System.Text.Json.dll",
+      "assemblyName": "System.Text.Json",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Memory",
+          "version": "4.0.2.0"
+        },
+        {
+          "name": "System.Threading.Tasks.Extensions",
+          "version": "4.2.1.0"
+        },
+        {
+          "name": "System.IO.Pipelines",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Text.Encodings.Web",
+          "version": "10.0.0.0"
+        },
+        {
+          "name": "System.Numerics.Vectors",
+          "version": "4.1.3.0"
+        },
+        {
+          "name": "Microsoft.Bcl.AsyncInterfaces",
+          "version": "10.0.0.3"
+        },
+        {
+          "name": "System.Runtime.CompilerServices.Unsafe",
+          "version": "6.0.0.0"
+        },
+        {
+          "name": "System.Buffers",
+          "version": "4.0.2.0"
+        }
+      ],
+      "byteLength": 768264,
+      "sha256": "aaaf02a7f7e612de57d0a58bf44964a398b6768d983c27145d12386d04984a65"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Threading.Channels.dll",
+      "fileName": "System.Threading.Channels.dll",
+      "assemblyName": "System.Threading.Channels",
+      "assemblyVersion": "10.0.0.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "10.0.326.7603",
+      "informationalVersion": "10.0.3+c2435c3e0f46de784341ac3ed62863ce77e117b4",
+      "nugetPackageVersion": "10.0.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.1.0.0"
+        }
+      ],
+      "byteLength": 89872,
+      "sha256": "cbcc94b2ed3ae0f62682029928bb4a557dd0ffcbf715d9878a804f76761ed541"
+    },
+    {
+      "path": "Runtime/Plugins/AgentFramework/System.Threading.Tasks.Extensions.dll",
+      "fileName": "System.Threading.Tasks.Extensions.dll",
+      "assemblyName": "System.Threading.Tasks.Extensions",
+      "assemblyVersion": "4.2.1.0",
+      "culture": "neutral",
+      "publicKeyToken": "cc7b13ffcd2ddd51",
+      "fileVersion": "4.600.325.20307",
+      "informationalVersion": "4.6.3+f62ca0009b038cab4725a720f386623a969d73ad",
+      "nugetPackageVersion": "4.6.3",
+      "assemblyReferences": [
+        {
+          "name": "netstandard",
+          "version": "2.0.0.0"
+        },
+        {
+          "name": "System.Runtime.CompilerServices.Unsafe",
+          "version": "6.0.0.0"
+        }
+      ],
+      "byteLength": 27936,
+      "sha256": "bb1655039bad6141a4739e39793e787545380f8cb59de6c431d1c92a67bd351b"
+    }
+  ],
+  "productionClosureRisks": [],
+  "directProductionReferencePolicy": {
+    "assembly": "Microsoft.Extensions.AI.Abstractions",
+    "testProject": "Tests~/A2A.Tests/A2A.Tests.csproj",
+    "path": "Runtime/Plugins/AgentFramework/Microsoft.Extensions.AI.Abstractions.dll",
+    "crossMajorPackageReplacement": "forbidden"
+  },
+  "testProjects": [
+    {
+      "project": "Editor/Tools/Tests~/LiveLink.ToolGeneration.Tests.csproj",
+      "packagesLock": "Editor/Tools/Tests~/packages.lock.json",
+      "packagesLockSha256": "b905853d5a3048ee855654b1f54a378d9944471851798deb1b089ea46ccc61cf"
+    },
+    {
+      "project": "Tests~/Core.Tests/Core.Tests.csproj",
+      "packagesLock": "Tests~/Core.Tests/packages.lock.json",
+      "packagesLockSha256": "317d6e3a24b800980cb324737a1a253a8912fab94a36f16e745ee58bd5508654"
+    },
+    {
+      "project": "Tests~/A2A.Tests/A2A.Tests.csproj",
+      "packagesLock": "Tests~/A2A.Tests/packages.lock.json",
+      "packagesLockSha256": "317d6e3a24b800980cb324737a1a253a8912fab94a36f16e745ee58bd5508654"
+    },
+    {
+      "project": "Tests~/Security.Tests/Security.Tests.csproj",
+      "packagesLock": "Tests~/Security.Tests/packages.lock.json",
+      "packagesLockSha256": "317d6e3a24b800980cb324737a1a253a8912fab94a36f16e745ee58bd5508654"
+    }
+  ],
+  "nugetPackages": [
+    {
+      "id": "Microsoft.CodeAnalysis.Analyzers",
+      "version": "3.11.0",
+      "contentHash": "v/EW3UE8/lbEYHoC2Qq7AR/DnmvpgdtAMndfQNmpuIMx/Mto8L5JnuCfdBYtgvalQOtfNCnxFejxuRrryvUTsg=="
+    },
+    {
+      "id": "Microsoft.CodeAnalysis.Common",
+      "version": "4.14.0",
+      "contentHash": "PC3tuwZYnC+idaPuoC/AZpEdwrtX7qFpmnrfQkgobGIWiYmGi5MCRtl5mx6QrfMGQpK78X2lfIEoZDLg/qnuHg=="
+    },
+    {
+      "id": "Microsoft.CodeAnalysis.CSharp",
+      "version": "4.14.0",
+      "contentHash": "568a6wcTivauIhbeWcCwfWwIn7UV7MeHEBvFB2uzGIpM2OhJ4eM/FZ8KS0yhPoNxnSpjGzz7x7CIjTxhslojQA=="
+    },
+    {
+      "id": "Microsoft.CodeCoverage",
+      "version": "17.14.2",
+      "contentHash": "ClUZus3UFavgM3ut4t0cfH7WHgrhc9RP1VCduJpmEGdt8Qn8NsF1IxP3GaUb2rnPck1HIO+IYSmIMZxeftCfhA=="
+    },
+    {
+      "id": "Microsoft.NET.Test.Sdk",
+      "version": "17.14.2",
+      "contentHash": "SvwMteSx1nlKYMx2oKAYBFQz4eBjhv82QdruQeybp6OSlhATzW8pK/wtDuAOSlNaf5UnFykaxd/7/eosRN9k0g=="
+    },
+    {
+      "id": "Microsoft.TestPlatform.ObjectModel",
+      "version": "17.14.2",
+      "contentHash": "Bd6FxwMQlDLwxPoAUTLvLtpkVYZK0zfvdMMtoxgV+4+gzS4u4lag0vd2/hazZI4i/GRd/mGndMrZWTZT5lyIdw=="
+    },
+    {
+      "id": "Microsoft.TestPlatform.TestHost",
+      "version": "17.14.2",
+      "contentHash": "caKAaaKcr2Yk3kBMozodubTFEGbCFPbw5tF3rBY0YU6B/nuIvo5vXHMPnjtIw57dYUKYVJmDpSkme/8Eastkzw=="
+    },
+    {
+      "id": "Newtonsoft.Json",
+      "version": "13.0.3",
+      "contentHash": "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ=="
+    },
+    {
+      "id": "System.Collections.Immutable",
+      "version": "8.0.0",
+      "contentHash": "AurL6Y5BA1WotzlEvVaIDpqzpIPvYnnldxru8oXJU2yFxFUy3+pNXjXd1ymO+RA0rq0+590Q8gaz2l3Sr7fmqg=="
+    },
+    {
+      "id": "System.Collections.Immutable",
+      "version": "9.0.0",
+      "contentHash": "QhkXUl2gNrQtvPmtBTQHb0YsUrDiDQ2QS09YbtTTiSjGcf7NBqtYbrG/BE06zcBPCKEwQGzIv13IVdXNOSub2w=="
+    },
+    {
+      "id": "System.Reflection.Metadata",
+      "version": "8.0.0",
+      "contentHash": "ptvgrFh7PvWI8bcVqG5rsA/weWM09EnthFHR5SCnS6IN+P4mj6rE1lBDC4U8HL9/57htKAqy4KQ3bBj84cfYyQ=="
+    },
+    {
+      "id": "System.Reflection.Metadata",
+      "version": "9.0.0",
+      "contentHash": "ANiqLu3DxW9kol/hMmTWbt3414t9ftdIuiIU7j80okq2YzAueo120M442xk1kDJWtmZTqWQn7wHDvMRipVOEOQ=="
+    },
+    {
+      "id": "xunit.abstractions",
+      "version": "2.0.3",
+      "contentHash": "pot1I4YOxlWjIb5jmwvvQNbTrZ3lJQ+jUGkGjWE3hEFM0l5gOnBWS+H3qsex68s5cO52g+44vpGzhAt+42vwKg=="
+    },
+    {
+      "id": "xunit.analyzers",
+      "version": "1.18.0",
+      "contentHash": "OtFMHN8yqIcYP9wcVIgJrq01AfTxijjAqVDy/WeQVSyrDC1RzBWeQPztL49DN2syXRah8TYnfvk035s7L95EZQ=="
+    },
+    {
+      "id": "xunit.assert",
+      "version": "2.9.3",
+      "contentHash": "/Kq28fCE7MjOV42YLVRAJzRF0WmEqsmflm0cfpMjGtzQ2lR5mYVj1/i0Y8uDAOLczkL3/jArrwehfMD0YogMAA=="
+    },
+    {
+      "id": "xunit.core",
+      "version": "2.9.3",
+      "contentHash": "BiAEvqGvyme19wE0wTKdADH+NloYqikiU0mcnmiNyXaF9HyHmE6sr/3DC5vnBkgsWaE6yPyWszKSPSApWdRVeQ=="
+    },
+    {
+      "id": "xunit.extensibility.core",
+      "version": "2.9.3",
+      "contentHash": "kf3si0YTn2a8J8eZNb+zFpwfoyvIrQ7ivNk5ZYA5yuYk1bEtMe4DxJ2CF/qsRgmEnDr7MnW1mxylBaHTZ4qErA=="
+    },
+    {
+      "id": "xunit.extensibility.execution",
+      "version": "2.9.3",
+      "contentHash": "yMb6vMESlSrE3Wfj7V6cjQ3S4TXdXpRqYeNEI3zsX31uTsGMJjEw6oD5F5u1cHnMptjhEECnmZSsPxB6ChZHDQ=="
+    },
+    {
+      "id": "xunit.runner.visualstudio",
+      "version": "2.8.2",
+      "contentHash": "vm1tbfXhFmjFMUmS4M0J0ASXz3/U5XvXBa6DOQUL3fEz4Vt6YPhv+ESCarx6M6D+9kJkJYZKCNvJMas1+nVfmQ=="
+    },
+    {
+      "id": "xunit",
+      "version": "2.9.3",
+      "contentHash": "TlXQBinK35LpOPKHAqbLY4xlEen9TBafjs0V5KnA4wZsoQLQJiirCR4CbIXvOH8NzkW4YeJKP5P/Bnrodm0h9Q=="
+    }
+  ]
+}

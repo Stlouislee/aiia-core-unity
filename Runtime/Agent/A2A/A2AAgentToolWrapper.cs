@@ -111,6 +111,12 @@ namespace LiveLink.Agent.A2A
                     return ExtractText(result.Task.Status.Message);
                 return string.Empty;
             }
+            catch (OperationCanceledException)
+            {
+                // Tool cancellation belongs to the calling agent turn. Converting it to a successful
+                // tool result would let the model continue after its caller had already cancelled.
+                throw;
+            }
             catch (Exception ex)
             {
                 Debug.LogError(string.Format(
@@ -125,24 +131,36 @@ namespace LiveLink.Agent.A2A
             A2AMessage message,
             CancellationToken cancellationToken)
         {
-            var chunks = new List<string>();
+            List<A2AStreamResponse> events = await _client.SendMessageStreamingAsync(
+                message, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (events.Count == 0) return string.Empty;
+            if (events[0].Message != null) return ExtractText(events[0].Message);
 
-            await _client.SendMessageStreamingAsync(
-                message,
-                onStreamEvent: evt =>
+            string taskMessage = events[0].Task?.Status?.Message != null
+                ? ExtractText(events[0].Task.Status.Message)
+                : string.Empty;
+            var artifactText = new StringBuilder();
+            for (int i = 1; i < events.Count; i++)
+            {
+                A2AStreamResponse evt = events[i];
+                if (evt.StatusUpdate?.Status?.Message != null)
                 {
-                    if (evt.Message != null)
-                    {
-                        string text = ExtractText(evt.Message);
-                        if (!string.IsNullOrEmpty(text))
-                        {
-                            chunks.Add(text);
-                        }
-                    }
-                },
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                    string text = ExtractText(evt.StatusUpdate.Status.Message);
+                    if (!string.IsNullOrEmpty(text)) taskMessage = text;
+                }
 
-            return string.Join("", chunks);
+                if (evt.ArtifactUpdate?.Artifact != null)
+                {
+                    if (!evt.ArtifactUpdate.Append) artifactText.Clear();
+                    for (int p = 0; p < evt.ArtifactUpdate.Artifact.Parts.Count; p++)
+                    {
+                        A2APart part = evt.ArtifactUpdate.Artifact.Parts[p];
+                        if (part.Kind == PartKind.Text) artifactText.Append(part.Text);
+                    }
+                }
+            }
+
+            return artifactText.Length > 0 ? artifactText.ToString() : taskMessage;
         }
 
         private static string ExtractText(A2AMessage message)

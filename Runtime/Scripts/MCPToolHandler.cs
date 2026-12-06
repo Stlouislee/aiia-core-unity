@@ -52,6 +52,18 @@ namespace LiveLink
             _dynamicToolRegistry = new LiveLinkToolRegistry();
         }
 
+        internal LiveLinkManager Manager => _manager;
+
+        internal bool TryGetDynamicTool(string toolName, out LiveLinkToolDescriptor descriptor)
+        {
+            return _dynamicToolRegistry.TryGetTool(toolName, out descriptor);
+        }
+
+        internal IReadOnlyList<LiveLinkToolDescriptor> GetDiscoveredDynamicTools()
+        {
+            return _dynamicToolRegistry.ToolsByName.Values.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         /// <summary>
         /// Processes an MCP request and returns an MCP response.
         /// </summary>
@@ -77,8 +89,10 @@ namespace LiveLink
                     case "initialize":
                         return HandleInitialize(request.Id, request.Params);
                     case "notifications/initialized":
-                        // Client is ready, no response needed
+                        // Client is ready, no response needed.
                         return null;
+                    case "ping":
+                        return CreateSuccessResponse(request.Id, new { });
                     case "tools/list":
                         return HandleListTools(request.Id);
                     case "tools/call":
@@ -118,6 +132,8 @@ namespace LiveLink
                         return HandleInitialize(request.Id, request.Params);
                     case "notifications/initialized":
                         return null;
+                    case "ping":
+                        return CreateSuccessResponse(request.Id, new { });
                     case "tools/list":
                         return HandleListTools(request.Id);
                     case "tools/call":
@@ -141,6 +157,26 @@ namespace LiveLink
             }
         }
 
+        internal const string LatestMcpProtocolVersion = "2025-11-25";
+        internal const string LegacyDefaultMcpProtocolVersion = "2025-03-26";
+
+        internal static bool IsSupportedMcpProtocolVersion(string protocolVersion)
+        {
+            return protocolVersion == LatestMcpProtocolVersion ||
+                protocolVersion == "2025-06-18" ||
+                protocolVersion == LegacyDefaultMcpProtocolVersion;
+        }
+
+        private static string NegotiateProtocolVersion(string requestedVersion)
+        {
+            // An unsupported initialize parameter is negotiable: the server answers with the
+            // latest version it supports and the client decides whether to continue. This is
+            // deliberately a 2025 endpoint; a 2026 request must never produce a 2026 response.
+            return IsSupportedMcpProtocolVersion(requestedVersion)
+                ? requestedVersion
+                : LatestMcpProtocolVersion;
+        }
+
         private MCPResponse HandleInitialize(object id, JObject parameters)
         {
             string protocolVersion = parameters?["protocolVersion"]?.ToString();
@@ -155,7 +191,10 @@ namespace LiveLink
                 },
                 tools = new
                 {
-                    listChanged = true
+                    // The registry is rebuilt on demand and has no change event to publish.
+                    // Do not claim listChanged unless clients can actually receive
+                    // notifications/tools/list_changed.
+                    listChanged = false
                 },
                 prompts = new
                 {
@@ -176,7 +215,7 @@ namespace LiveLink
 
             return CreateSuccessResponse(id, new
             {
-                protocolVersion = "2025-11-25",
+                protocolVersion = NegotiateProtocolVersion(protocolVersion),
                 capabilities = serverCapabilities,
                 serverInfo = serverInfo,
                 instructions = "You can interact with Unity scene objects using the provided tools and resources."
@@ -201,7 +240,8 @@ namespace LiveLink
                             parent_uuid = new { type = "string", description = "Optional UUID of the parent object" }
                         },
                         required = new[] { "prefab_key" }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(true, false)
                 },
                 new {
                     name = "transform_object",
@@ -215,7 +255,8 @@ namespace LiveLink
                             scale = new { type = "array", items = new { type = "number" }, minItems = 3, maxItems = 3 }
                         },
                         required = new[] { "uuid" }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(true, true)
                 },
                 new {
                     name = "delete_object",
@@ -226,7 +267,8 @@ namespace LiveLink
                             uuid = new { type = "string", description = "UUID of the object to delete" }
                         },
                         required = new[] { "uuid" }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(true, true)
                 },
                 new {
                     name = "rename_object",
@@ -238,7 +280,8 @@ namespace LiveLink
                             name = new { type = "string", description = "The new object name" }
                         },
                         required = new[] { "uuid", "name" }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(true, true)
                 },
                 new {
                     name = "set_parent",
@@ -251,7 +294,8 @@ namespace LiveLink
                             world_position_stays = new { type = "boolean", description = "Keep the world transform when reparenting (default: true)" }
                         },
                         required = new[] { "uuid" }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(true, true)
                 },
                 new {
                     name = "set_active",
@@ -263,7 +307,8 @@ namespace LiveLink
                             active = new { type = "boolean", description = "Whether the object should be active" }
                         },
                         required = new[] { "uuid", "active" }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(true, true)
                 },
                 new {
                     name = "scene_dump",
@@ -273,7 +318,8 @@ namespace LiveLink
                         properties = new {
                             include_inactive = new { type = "boolean", description = "Whether to include inactive objects" }
                         }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(false)
                 },
                 new {
                     name = "list_spawnable_objects",
@@ -281,7 +327,8 @@ namespace LiveLink
                     inputSchema = new {
                         type = "object",
                         properties = new { }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(false)
                 },
                 new {
                     name = "read_scene_info",
@@ -289,7 +336,8 @@ namespace LiveLink
                     inputSchema = new {
                         type = "object",
                         properties = new { }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(false)
                 },
                 new {
                     name = "read_scene_hierarchy",
@@ -300,7 +348,8 @@ namespace LiveLink
                             root = new { type = "string", description = "Optional slash-separated path to a hierarchy root (default: '/')" },
                             depth = new { type = "integer", description = "Hierarchy depth to return (default: 2)" }
                         }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(false)
                 },
                 new {
                     name = "read_object",
@@ -311,7 +360,8 @@ namespace LiveLink
                             uuid = new { type = "string", description = "UUID of the object to inspect" },
                             instance_id = new { type = "integer", description = "Unity instance ID of the object to inspect" }
                         }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(false)
                 },
                 new {
                     name = "read_object_components",
@@ -322,7 +372,8 @@ namespace LiveLink
                             uuid = new { type = "string", description = "UUID of the object to inspect" },
                             instance_id = new { type = "integer", description = "Unity instance ID of the object to inspect" }
                         }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(false)
                 },
                 new {
                     name = "read_component_snapshot",
@@ -335,7 +386,8 @@ namespace LiveLink
                             component_type = new { type = "string", description = "Short or full component type name (for example MeshRenderer)" }
                         },
                         required = new[] { "component_type" }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(false)
                 },
                 new {
                     name = "read_selection",
@@ -343,7 +395,8 @@ namespace LiveLink
                     inputSchema = new {
                         type = "object",
                         properties = new { }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(false)
                 },
                 new {
                     name = "read_recent_events",
@@ -353,7 +406,8 @@ namespace LiveLink
                         properties = new {
                             count = new { type = "integer", description = "Number of events to return (default: 50)" }
                         }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(false)
                 },
                 new {
                     name = "get_view_context",
@@ -365,7 +419,8 @@ namespace LiveLink
                             include_visible_objects = new { type = "boolean", description = "Include list of objects visible in camera frustum" },
                             raycast_distance = new { type = "number", description = "Distance to raycast from camera center (default: 100)" }
                         }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(false)
                 },
                 new {
                     name = "spawn_gltf",
@@ -383,7 +438,8 @@ namespace LiveLink
                             scale = new { type = "array", items = new { type = "number" }, minItems = 3, maxItems = 3, description = "Local scale [x, y, z]" },
                             parent_uuid = new { type = "string", description = "Optional UUID of the parent object" }
                         }
-                    }
+                    },
+                    annotations = BuildToolAnnotations(true, false)
                 }
             };
 
@@ -407,7 +463,7 @@ namespace LiveLink
             // Map MCP tool call to LiveLink command
             CommandPacket command = MapToolToCommand(toolName, arguments);
             if (command == null)
-                return CreateErrorResponse(request.Id, -32601, $"Tool not supported: {toolName}");
+                return CreateErrorResponse(request.Id, -32602, $"Unknown tool: {toolName}");
 
             // Execute command via manager
             var result = _manager.ExecuteCommandInternal(command);
@@ -943,7 +999,7 @@ namespace LiveLink
             // Default: existing synchronous command execution
             CommandPacket command = MapToolToCommand(toolName, arguments);
             if (command == null)
-                return CreateErrorResponse(request.Id, -32601, $"Tool not supported: {toolName}");
+                return CreateErrorResponse(request.Id, -32602, $"Unknown tool: {toolName}");
 
             var result = _manager.ExecuteCommandInternal(command);
             if (result.Success)
@@ -1014,9 +1070,41 @@ namespace LiveLink
                 {
                     name = descriptor.Name,
                     description = descriptor.Description,
-                    inputSchema = descriptor.InputSchema != null ? descriptor.InputSchema : new JObject { ["type"] = "object", ["properties"] = new JObject() }
+                    inputSchema = descriptor.InputSchema != null ? descriptor.InputSchema : new JObject { ["type"] = "object", ["properties"] = new JObject() },
+                    annotations = BuildToolAnnotations(descriptor.IsMutation)
                 });
             }
+        }
+
+        /// <summary>
+        /// Builds the MCP <c>annotations</c> object for a tool from its mutation classification.
+        /// </summary>
+        /// <remarks>
+        /// The hints are advisory and derived only from <see cref="LiveLinkToolAttribute.IsMutation"/>:
+        /// a non-mutating tool is reported as read-only, a mutating tool is reported as potentially
+        /// destructive because the package cannot tell an additive tool from an overwriting one.
+        /// <c>idempotentHint</c> is deliberately omitted — it is not derivable from the metadata.
+        /// </remarks>
+        private static object BuildToolAnnotations(bool isMutation)
+        {
+            return BuildToolAnnotations(isMutation, isMutation);
+        }
+
+        /// <summary>
+        /// Builds the MCP <c>annotations</c> object for a tool whose destructiveness is known.
+        /// </summary>
+        /// <param name="isMutation">Whether the tool changes application state.</param>
+        /// <param name="isDestructive">
+        /// Whether the change may overwrite or remove existing state. Only meaningful when
+        /// <paramref name="isMutation"/> is <c>true</c>; purely additive tools pass <c>false</c>.
+        /// </param>
+        private static object BuildToolAnnotations(bool isMutation, bool isDestructive)
+        {
+            return new
+            {
+                readOnlyHint = !isMutation,
+                destructiveHint = isMutation && isDestructive
+            };
         }
 
         private async Task<MCPResponse> TryHandleDynamicToolCallAsync(object requestId, string toolName, JObject arguments)
@@ -1037,7 +1125,17 @@ namespace LiveLink
             LiveLinkToolConsumer consumer = LiveLinkMcpRequestContext.CurrentConsumer;
             if (!policy.IsToolVisible(descriptor, consumer))
             {
-                return CreateErrorResponse(requestId, -32601, $"Tool not available for this MCP consumer: {toolName}");
+                // Reported as a tool result rather than a JSON-RPC error: protocol errors are
+                // converted to a generic McpException and the detail is stripped before the model
+                // sees it, so the model would retry blindly until the turn died.
+                return CreateSuccessResponse(requestId, new
+                {
+                    content = new[]
+                    {
+                        new { type = "text", text = $"Error executing {toolName}: this tool is unavailable in the current mode. Do not retry it — describe the intended change to the user instead, or use one of the available read-only tools." }
+                    },
+                    isError = true
+                });
             }
 
             try
@@ -1060,11 +1158,16 @@ namespace LiveLink
             }
             catch (Exception ex)
             {
+                // The model only receives ex.Message; the developer needs the type and stack too.
+                // An async tool can land this continuation on a thread-pool thread, so log through
+                // the dispatcher (Debug.LogError off the main thread can crash IL2CPP players).
+                MainThreadDispatcher.LogErrorSafe($"[LiveLink-MCP] Dynamic tool '{toolName}' failed: {ex}");
+
                 return CreateSuccessResponse(requestId, new
                 {
                     content = new[]
                     {
-                        new { type = "text", text = $"Error executing {toolName}: {ex.Message}" }
+                        new { type = "text", text = $"Error executing {toolName}: {ex.GetType().Name}: {ex.Message}" }
                     },
                     isError = true
                 });
@@ -1380,14 +1483,7 @@ namespace LiveLink
 #else
         private Task<MCPResponse> HandleSpawnGltfToolAsync(object id, JObject args)
         {
-            return Task.FromResult(CreateSuccessResponse(id, new
-            {
-                content = new[]
-                {
-                    new { type = "text", text = "Error executing spawn_gltf: Unity glTFast package not found. Install 'com.unity.cloud.gltfast' and ensure this assembly can reference it." }
-                },
-                isError = true
-            }));
+            return LiveLinkGltfCapabilityAdapter.ExecuteAsync(_manager, id, args ?? new JObject());
         }
 #endif
 

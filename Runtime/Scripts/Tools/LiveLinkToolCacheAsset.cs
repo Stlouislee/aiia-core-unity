@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using UnityEngine;
 
 [assembly: InternalsVisibleTo("LiveLink.Editor")]
@@ -71,11 +72,11 @@ namespace LiveLink.Tools
                     }
 
                     if (assembly == null)
-                        continue; // Assembly not loaded, skip
+                        return true; // Missing content can never be treated as fresh.
 
-                    // Check if hash changed
                     string currentHash = ComputeAssemblyHash(assembly);
-                    if (currentHash != entry.Hash)
+                    if (string.IsNullOrEmpty(currentHash) ||
+                        !string.Equals(currentHash, entry.Hash, System.StringComparison.Ordinal))
                         return true;
                 }
 
@@ -94,25 +95,35 @@ namespace LiveLink.Tools
         }
 
         /// <summary>
-        /// Computes a simple hash for an assembly based on its location and modification time.
+        /// Computes a content hash for an assembly. Timestamps are intentionally irrelevant: an
+        /// unchanged file touched by a build remains fresh, while changed bytes always become stale.
+        /// Unavailable content returns an empty hash and therefore fails closed in <see cref="IsStale"/>.
         /// </summary>
         internal static string ComputeAssemblyHash(Assembly assembly)
         {
-            if (assembly == null)
+            if (assembly == null || assembly.IsDynamic)
                 return string.Empty;
 
             try
             {
-                var location = assembly.Location;
-                if (string.IsNullOrEmpty(location))
-                    return assembly.GetName().Version?.ToString() ?? assembly.GetName().Name;
+                string location = assembly.Location;
+                if (string.IsNullOrEmpty(location) || !System.IO.File.Exists(location))
+                    return string.Empty;
 
-                var fileInfo = new System.IO.FileInfo(location);
-                return $"{fileInfo.LastWriteTimeUtc.Ticks:X8}";
+                using (var stream = new System.IO.FileStream(location, System.IO.FileMode.Open,
+                    System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete))
+                using (SHA256 sha256 = SHA256.Create())
+                {
+                    byte[] hash = sha256.ComputeHash(stream);
+                    var text = new System.Text.StringBuilder(2 + hash.Length * 2);
+                    text.Append("s2");
+                    for (int i = 0; i < hash.Length; i++) text.Append(hash[i].ToString("x2"));
+                    return text.ToString();
+                }
             }
             catch
             {
-                return assembly.GetName().Name ?? string.Empty;
+                return string.Empty;
             }
         }
     }

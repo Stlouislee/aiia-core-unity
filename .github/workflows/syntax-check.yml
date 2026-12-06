@@ -1,29 +1,38 @@
-name: C# Syntax Check
+name: Portable Runtime, Protocol and Emitter Tests
 
 on:
   push:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
-  syntax-check:
+  dotnet-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET
+      - name: Setup .NET 8 runtime and SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
 
-      - name: Restore dependencies
-        run: dotnet restore Tests~/A2A.Tests/A2A.Tests.csproj
+      - name: Locked restore and production dependency/hash validation
+        shell: pwsh
+        run: ./Scripts~/Restore-And-Validate-Dependencies.ps1
 
-      - name: Build
-        run: dotnet build Tests~/A2A.Tests/A2A.Tests.csproj --no-restore --verbosity minimal
+      - name: Build and execute Core, A2A, Security and real emitter/Roslyn tests
+        shell: pwsh
+        run: ./Scripts~/Test-DotNet.ps1 -ResultsPath "${{ runner.temp }}/aiia-dotnet-validation"
 
-      - name: Run tests
-        run: dotnet test Tests~/A2A.Tests/A2A.Tests.csproj --no-build --verbosity minimal
+      - name: Upload .NET test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-test-evidence
+          path: ${{ runner.temp }}/aiia-dotnet-validation/
+          if-no-files-found: error

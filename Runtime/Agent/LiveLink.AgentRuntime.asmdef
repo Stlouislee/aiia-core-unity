@@ -2,7 +2,8 @@
     "name": "LiveLink.AgentRuntime",
     "rootNamespace": "LiveLink.Agent",
     "references": [
-        "LiveLink"
+        "LiveLink",
+        "AIIA.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

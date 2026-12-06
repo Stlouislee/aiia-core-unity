@@ -310,7 +310,7 @@ namespace A2A.Tests
 
             object result = await wrapper.InvokeAsync(args);
 
-            Assert.Equal("chunk1chunk2", result);
+            Assert.Equal("chunk1", result);
         }
 
         [Fact]
@@ -376,7 +376,9 @@ namespace A2A.Tests
             protected override Task<HttpResponseMessage> SendAsync(
                 HttpRequestMessage request, CancellationToken cancellationToken)
             {
-                return Task.FromResult(_responder(request));
+                HttpResponseMessage response = _responder(request);
+                response.Headers.TryAddWithoutValidation(A2AProtocol.VersionHeader, A2AProtocol.Version);
+                return Task.FromResult(response);
             }
         }
 

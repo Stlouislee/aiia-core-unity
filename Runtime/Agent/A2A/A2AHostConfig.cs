@@ -41,6 +41,10 @@ namespace LiveLink.Agent.A2A
         private string _authToken = "";
 
         [SerializeField]
+        [Tooltip("Explicitly allow external A2A callers to invoke state-mutating tools. Disabled by default.")]
+        private bool _allowExternalMutationTools;
+
+        [SerializeField]
         [Tooltip("Maximum requests per minute per client IP. 0 = unlimited.")]
         private int _rateLimitPerMinute;
 
@@ -55,6 +59,7 @@ namespace LiveLink.Agent.A2A
         public string AgentVersion => _agentVersion;
         public bool EnableStreaming => _enableStreaming;
         public string AuthToken => _authToken;
+        public bool AllowExternalMutationTools => _allowExternalMutationTools;
         public int RateLimitPerMinute => _rateLimitPerMinute;
         public IReadOnlyList<A2AHostSkill> Skills => _skills;
     }

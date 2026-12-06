@@ -4,16 +4,35 @@
     <TargetFramework>net8.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <Nullable>disable</Nullable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- Suppress CS0649 for Unity [SerializeField] fields that are assigned by the Unity serializer at runtime -->
     <NoWarn>$(NoWarn);CS0649</NoWarn>
     <RootNamespace>A2A.Tests</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
-    <PackageReference Include="xunit" Version="2.*" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.*" />
-    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="9.*" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <!-- Exercise the exact production binary; replacing 10.5.0 with an older major is not evidence. -->
+    <Reference Include="Microsoft.Extensions.AI.Abstractions">
+      <HintPath>../../Runtime/Plugins/AgentFramework/Microsoft.Extensions.AI.Abstractions.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="System.Text.Json">
+      <HintPath>../../Runtime/Plugins/AgentFramework/System.Text.Json.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="System.Text.Encodings.Web">
+      <HintPath>../../Runtime/Plugins/AgentFramework/System.Text.Encodings.Web.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <!-- Copy the remaining repository-provided closure without substituting NuGet major versions. -->
+    <None Include="../../Runtime/Plugins/AgentFramework/Microsoft.Bcl.AsyncInterfaces.dll" Link="Microsoft.Bcl.AsyncInterfaces.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Runtime/Plugins/AgentFramework/System.Buffers.dll" Link="System.Buffers.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Runtime/Plugins/AgentFramework/System.Memory.dll" Link="System.Memory.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Runtime/Plugins/AgentFramework/System.Runtime.CompilerServices.Unsafe.dll" Link="System.Runtime.CompilerServices.Unsafe.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Runtime/Plugins/AgentFramework/System.Threading.Tasks.Extensions.dll" Link="System.Threading.Tasks.Extensions.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,6 +45,11 @@
     <Compile Include="../../Runtime/Agent/A2A/A2AHostConfig.cs" Link="Src/A2AHostConfig.cs" />
     <Compile Include="../../Runtime/Agent/A2A/A2AAgentCardBuilder.cs" Link="Src/A2AAgentCardBuilder.cs" />
     <Compile Include="../../Runtime/Agent/AgentNamedValue.cs" Link="Src/AgentNamedValue.cs" />
+    <Compile Include="../../Runtime/Agent/CapabilityAIFunction.cs" Link="Src/CapabilityAIFunction.cs" />
+    <Compile Include="../../Runtime/Core/Capabilities/CapabilityContracts.cs" Link="Core/CapabilityContracts.cs" />
+    <Compile Include="../../Runtime/Core/Capabilities/CapabilityAddress.cs" Link="Core/CapabilityAddress.cs" />
+    <Compile Include="../../Runtime/Core/Capabilities/CapabilityRuntime.cs" Link="Core/CapabilityRuntime.cs" />
+    <Compile Include="../../Runtime/Core/Capabilities/CapabilityResultCache.cs" Link="Core/CapabilityResultCache.cs" />
   </ItemGroup>
 
 </Project>

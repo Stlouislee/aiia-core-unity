@@ -16,7 +16,8 @@ namespace LiveLink.Tools
         public IReadOnlyList<string> DuplicateTools { get { return _duplicateTools; } }
 
         /// <summary>
-        /// Rebuilds the tool registry. Uses cache if available and valid, otherwise falls back to reflection scanning.
+        /// Rebuilds the tool registry, preferring generated direct invocations. Editor and
+        /// non-IL2CPP players use a valid cache or reflection scanning to fill any remaining tools.
         /// </summary>
         /// <param name="assemblyAllowList">Optional assembly allow list for reflection scanning fallback.</param>
         /// <param name="manifestAssets">Manifest assets for zero-intrusion tool registration.</param>
@@ -29,25 +30,51 @@ namespace LiveLink.Tools
             _toolsByName.Clear();
             _duplicateTools.Clear();
 
-            // Try to use cache first
+            // Generated registrations are the primary path. They contain typed calls and do not
+            // depend on MethodInfo surviving managed-code stripping in an IL2CPP player.
+            int generatedToolCount = LoadGeneratedRegistrations();
+
+#if UNITY_EDITOR || !UNITY_IL2CPP
+            // Editor and non-IL2CPP players retain the established cache/reflection paths. These
+            // also supplement generated registrations for methods deliberately skipped by the
+            // generator (for example non-public or ref/out methods). Existing generated names win.
             bool usedCache = false;
+            int toolCountBeforeCache = ToolsByName.Count;
             if (cacheAsset != null && !cacheAsset.IsStale)
             {
-                usedCache = LoadFromCache(cacheAsset);
-                if (usedCache)
+                usedCache = LoadFromCache(cacheAsset, generatedToolCount > 0);
+                int cacheToolCount = ToolsByName.Count - toolCountBeforeCache;
+                if (usedCache && generatedToolCount == 0)
                 {
-                    Debug.Log($"[LiveLink-MCP] Loaded {ToolsByName.Count} tools from cache (build-time pre-computed)");
+                    Debug.Log($"[LiveLink-MCP] Loaded {cacheToolCount} tools from cache (build-time pre-computed)");
+                }
+                else if (cacheToolCount > 0)
+                {
+                    Debug.Log($"[LiveLink-MCP] Supplemented generated tools with {cacheToolCount} cached fallback tools");
                 }
             }
 
-            // Fallback to reflection scanning if no valid cache
-            if (!usedCache)
+            // Do not scan every loaded assembly in a Player that already has generated tools.
+            bool canScan = generatedToolCount == 0 || (assemblyAllowList != null && assemblyAllowList.Count > 0);
+#if UNITY_EDITOR
+            canScan = true;
+#endif
+            if (!usedCache && canScan)
             {
 #if UNITY_EDITOR
-                Debug.LogWarning("[LiveLink-MCP] No valid cache found, falling back to runtime reflection scanning. Consider rebuilding cache via LiveLink > Rebuild Tool Cache");
+                if (generatedToolCount == 0)
+                {
+                    Debug.LogWarning("[LiveLink-MCP] No valid cache found, falling back to runtime reflection scanning. Consider rebuilding cache via LiveLink > Rebuild Tool Cache");
+                }
 #endif
-                ScanAssembliesForAttributes(assemblyAllowList);
+                ScanAssembliesForAttributes(assemblyAllowList, generatedToolCount > 0);
             }
+#else
+            if (generatedToolCount == 0)
+            {
+                Debug.LogWarning("[LiveLink-MCP] No generated dynamic tools were registered. Rebuild the tool cache before building for IL2CPP; reflection/cache invocation is disabled on this AOT path.");
+            }
+#endif
 
             // Always merge manifest-based tools (these are manually configured)
             List<LiveLinkToolDescriptor> manifestDescriptors = LiveLinkToolManifestResolver.ResolveFromAssets(manifestAssets);
@@ -61,26 +88,64 @@ namespace LiveLink.Tools
             }
         }
 
+        private int LoadGeneratedRegistrations()
+        {
+            List<LiveLinkToolDescriptor> generated = LiveLinkGeneratedToolRegistration.GetRegisteredTools();
+            int generatedCount = 0;
+            for (int i = 0; i < generated.Count; i++)
+            {
+                LiveLinkToolDescriptor descriptor = generated[i];
+                if (descriptor == null)
+                {
+                    continue;
+                }
+
+                string source = descriptor.DeclaringType != null
+                    ? descriptor.DeclaringType.FullName + "." + descriptor.MethodName + " [generated]"
+                    : "generated";
+                if (AddDescriptor(descriptor, source))
+                {
+                    generatedCount++;
+                }
+            }
+
+            if (generatedCount > 0)
+            {
+                Debug.Log($"[LiveLink-MCP] Loaded {generatedCount} generated tools with direct typed invocation");
+            }
+
+            return generatedCount;
+        }
+
         /// <summary>
         /// Loads tools from a pre-computed cache asset.
         /// </summary>
         /// <returns>True if cache was loaded successfully, false otherwise.</returns>
-        private bool LoadFromCache(LiveLinkToolCacheAsset cache)
+        private bool LoadFromCache(LiveLinkToolCacheAsset cache, bool preserveGeneratedTools = false)
         {
             if (cache == null || cache.Tools == null || cache.Tools.Count == 0)
                 return false;
 
+            bool resolvedAnyTool = false;
             for (int i = 0; i < cache.Tools.Count; i++)
             {
                 LiveLinkToolCacheEntry entry = cache.Tools[i];
+                if (preserveGeneratedTools && entry != null && !string.IsNullOrEmpty(entry.ToolName) &&
+                    _toolsByName.ContainsKey(entry.ToolName))
+                {
+                    resolvedAnyTool = true;
+                    continue;
+                }
+
                 LiveLinkToolDescriptor descriptor = CreateDescriptorFromCache(entry);
                 if (descriptor != null)
                 {
-                    AddDescriptor(descriptor, "cache");
+                    resolvedAnyTool = true;
+                    AddDescriptor(descriptor, "cache", preserveGeneratedTools);
                 }
             }
 
-            return _toolsByName.Count > 0;
+            return resolvedAnyTool;
         }
 
         /// <summary>
@@ -220,7 +285,9 @@ namespace LiveLink.Tools
         /// <summary>
         /// Scans assemblies for [LiveLinkTool] attributes (fallback when no cache available).
         /// </summary>
-        private void ScanAssembliesForAttributes(IReadOnlyList<string> assemblyAllowList)
+        private void ScanAssembliesForAttributes(
+            IReadOnlyList<string> assemblyAllowList,
+            bool preserveGeneratedTools = false)
         {
             var allAssemblies = AppDomain.CurrentDomain.GetAssemblies();
             for (int assemblyIndex = 0; assemblyIndex < allAssemblies.Length; assemblyIndex++)
@@ -269,7 +336,7 @@ namespace LiveLink.Tools
                         {
                             continue;
                         }
-                        AddDescriptor(descriptor, type.FullName + "." + method.Name);
+                        AddDescriptor(descriptor, type.FullName + "." + method.Name, preserveGeneratedTools);
                     }
                 }
             }
@@ -280,20 +347,29 @@ namespace LiveLink.Tools
             return _toolsByName.TryGetValue(toolName, out descriptor);
         }
 
-        private void AddDescriptor(LiveLinkToolDescriptor descriptor, string source)
+        private bool AddDescriptor(
+            LiveLinkToolDescriptor descriptor,
+            string source,
+            bool preserveGeneratedTools = false)
         {
             if (descriptor == null || string.IsNullOrWhiteSpace(descriptor.Name))
             {
-                return;
+                return false;
             }
             if (_toolsByName.ContainsKey(descriptor.Name))
             {
+                if (preserveGeneratedTools)
+                {
+                    return false;
+                }
+
                 string duplicate = descriptor.Name + " (" + source + ")";
                 _duplicateTools.Add(duplicate);
                 Debug.LogWarning("[LiveLink-MCP] Duplicate dynamic tool name ignored: " + duplicate);
-                return;
+                return false;
             }
             _toolsByName.Add(descriptor.Name, descriptor);
+            return true;
         }
 
         private static bool IsAssemblyAllowed(Assembly assembly, IReadOnlyList<string> assemblyAllowList)
@@ -385,15 +461,11 @@ namespace LiveLink.Tools
                     Name = paramName,
                     Description = paramAttribute != null ? paramAttribute.Description : string.Empty,
                     ParameterType = parameter.ParameterType,
-                    Required = paramAttribute != null && paramAttribute.Required,
+                    Required = LiveLinkToolParameterRules.ResolveRequired(parameter, paramAttribute != null && paramAttribute.Required),
                     HasDefaultValue = parameter.HasDefaultValue,
                     DefaultValue = parameter.HasDefaultValue ? parameter.DefaultValue : null,
                     Position = index
                 };
-                if (!parameterDescriptor.Required)
-                {
-                    parameterDescriptor.Required = !parameter.HasDefaultValue && !IsNullable(parameter.ParameterType);
-                }
                 descriptor.Parameters.Add(parameterDescriptor);
             }
             descriptor.InputSchema = BuildInputSchema(descriptor.Parameters);
@@ -459,11 +531,6 @@ namespace LiveLink.Tools
                 };
             }
             return new JObject { ["type"] = "object" };
-        }
-
-        private static bool IsNullable(Type type)
-        {
-            return !type.IsValueType || Nullable.GetUnderlyingType(type) != null;
         }
     }
 }

@@ -42,7 +42,7 @@ namespace A2A.Tests
             Assert.NotNull(card.Version);
             Assert.NotNull(card.SupportedInterfaces);
             Assert.Single(card.SupportedInterfaces);
-            Assert.Equal("HTTP+JSON", card.SupportedInterfaces[0].ProtocolBinding);
+            Assert.Equal("JSONRPC", card.SupportedInterfaces[0].ProtocolBinding);
             Assert.Contains("my-agent.example.com", card.SupportedInterfaces[0].Url);
             Assert.EndsWith("/a2a", card.SupportedInterfaces[0].Url);
         }
@@ -98,7 +98,7 @@ namespace A2A.Tests
                 Assert.True(server.IsRunning);
                 int port = server.Port;
 
-                using (var client = new HttpClient())
+                using (HttpClient client = CreateHttpClient())
                 {
                     HttpResponseMessage response = await client.GetAsync($"http://localhost:{port}/health");
                     response.EnsureSuccessStatusCode();
@@ -128,7 +128,7 @@ namespace A2A.Tests
                 server.Start();
                 int port = server.Port;
 
-                using (var client = new HttpClient())
+                using (HttpClient client = CreateHttpClient())
                 {
                     HttpResponseMessage response = await client.GetAsync(
                         $"http://localhost:{port}/.well-known/agent-card.json");
@@ -168,7 +168,7 @@ namespace A2A.Tests
 
                 string requestJson = JsonSerializer.Serialize(rpcRequest, s_jsonOptions);
 
-                using (var client = new HttpClient())
+                using (HttpClient client = CreateHttpClient())
                 {
                     var content = new StringContent(requestJson, Encoding.UTF8, "application/json");
                     HttpResponseMessage response = await client.PostAsync(
@@ -212,7 +212,7 @@ namespace A2A.Tests
                 server.Start();
                 int port = server.Port;
 
-                using (var client = new HttpClient())
+                using (HttpClient client = CreateHttpClient())
                 {
                     var content = new StringContent("", Encoding.UTF8, "application/json");
                     HttpResponseMessage response = await client.PostAsync(
@@ -245,7 +245,7 @@ namespace A2A.Tests
                 server.Start();
                 int port = server.Port;
 
-                using (var client = new HttpClient())
+                using (HttpClient client = CreateHttpClient())
                 {
                     HttpResponseMessage response = await client.GetAsync(
                         $"http://localhost:{port}/nonexistent");
@@ -270,7 +270,7 @@ namespace A2A.Tests
                 server.Start();
                 int port = server.Port;
 
-                using (var client = new HttpClient())
+                using (HttpClient client = CreateHttpClient())
                 {
                     HttpResponseMessage response = await client.GetAsync(
                         $"http://localhost:{port}/health");
@@ -295,7 +295,7 @@ namespace A2A.Tests
                 server.Start();
                 int port = server.Port;
 
-                using (var client = new HttpClient())
+                using (HttpClient client = CreateHttpClient())
                 {
                     client.DefaultRequestHeaders.Authorization =
                         new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "secret-token");
@@ -332,7 +332,7 @@ namespace A2A.Tests
 
                 string requestJson = JsonSerializer.Serialize(rpcRequest, s_jsonOptions);
 
-                using (var client = new HttpClient())
+                using (HttpClient client = CreateHttpClient())
                 {
                     var content = new StringContent(requestJson, Encoding.UTF8, "application/json");
                     HttpResponseMessage response = await client.PostAsync(
@@ -342,11 +342,13 @@ namespace A2A.Tests
                     string body = await response.Content.ReadAsStringAsync();
                     Assert.Contains("event: message", body);
                     Assert.Contains("streaming response", body);
-                    Assert.Contains("event: complete", body);
+                    Assert.DoesNotContain("event: complete", body);
                     Assert.Contains("\"jsonrpc\":\"2.0\"", body);
-                    // v1.0: SSE data contains StreamResponse wrapper
-                    Assert.Contains("\"statusUpdate\"", body);
-                    Assert.Contains("\"TASK_STATE_COMPLETED\"", body);
+                    Assert.Contains("\"message\"", body);
+                    Assert.DoesNotContain("\"statusUpdate\"", body);
+                    Assert.DoesNotContain("\"TASK_STATE_COMPLETED\"", body);
+                    Assert.Equal(A2AProtocol.Version,
+                        string.Join(",", response.Headers.GetValues(A2AProtocol.VersionHeader)));
                 }
             }
             finally
@@ -376,7 +378,7 @@ namespace A2A.Tests
 
                 string requestJson = JsonSerializer.Serialize(rpcRequest, s_jsonOptions);
 
-                using (var client = new HttpClient())
+                using (HttpClient client = CreateHttpClient())
                 {
                     var content = new StringContent(requestJson, Encoding.UTF8, "application/json");
                     HttpResponseMessage response = await client.PostAsync(
@@ -398,6 +400,13 @@ namespace A2A.Tests
         }
 
         // ───────────────────── Helpers ─────────────────────
+
+        private static HttpClient CreateHttpClient()
+        {
+            var client = new HttpClient();
+            client.DefaultRequestHeaders.TryAddWithoutValidation(A2AProtocol.VersionHeader, A2AProtocol.Version);
+            return client;
+        }
 
         private static A2AHostConfig CreateTestConfigWithPort(int port, string authToken = null)
         {

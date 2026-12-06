@@ -1,25 +1,40 @@
 using System;
-using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
+using AIIA.Core.Capabilities;
+using AIIA.Core.Execution;
 using UnityEngine;
+using Debug = UnityEngine.Debug;
 
 namespace LiveLink
 {
     /// <summary>
-    /// Dispatches actions from background threads to the Unity main thread.
-    /// Unity API calls must be executed on the main thread to avoid crashes.
+    /// Bounded, cancellable main-thread scheduler. Existing static enqueue APIs are retained
+    /// as a compatibility facade over the portable queue used by capability invocation.
     /// </summary>
     public class MainThreadDispatcher : MonoBehaviour
     {
+        private static readonly object RuntimeSync = new object();
         private static MainThreadDispatcher _instance;
-        private static readonly ConcurrentQueue<Action> _executionQueue = new ConcurrentQueue<Action>();
-        private static volatile bool _queued = false;
+        private static MainThreadWorkQueue _workQueue;
         private static int _mainThreadId;
+        private static float _frameBudgetMilliseconds = 1.0f;
+        private static int _maxOperationsPerFrame = 100;
 
-        /// <summary>
-        /// Gets the singleton instance of the MainThreadDispatcher.
-        /// Creates one if it doesn't exist.
-        /// </summary>
+        private static MainThreadWorkQueue WorkQueue
+        {
+            get
+            {
+                lock (RuntimeSync)
+                {
+                    if (_workQueue == null)
+                        _workQueue = new MainThreadWorkQueue();
+                    return _workQueue;
+                }
+            }
+        }
+
         public static MainThreadDispatcher Instance
         {
             get
@@ -31,24 +46,76 @@ namespace LiveLink
                     {
                         var go = new GameObject("[LiveLink] MainThreadDispatcher");
                         _instance = go.AddComponent<MainThreadDispatcher>();
-                        DontDestroyOnLoad(go);
+                        if (Application.isPlaying) DontDestroyOnLoad(go);
                     }
                 }
                 return _instance;
             }
         }
 
+        /// <summary>Maximum queued operations before a producer receives backpressure.</summary>
+        public static int MaxPendingOperations
+        {
+            get => WorkQueue.MaxQueuedOperations;
+            set => WorkQueue.MaxQueuedOperations = Mathf.Max(1, value);
+        }
+
         /// <summary>
-        /// Ensures the dispatcher exists in the scene.
+        /// Maximum started asynchronous operations. Lowering this does not cancel active work;
+        /// queued work starts as capacity becomes available on subsequent Update calls.
         /// </summary>
+        public static int MaxRunningOperations
+        {
+            get => WorkQueue.MaxRunningOperations;
+            set => WorkQueue.MaxRunningOperations = Mathf.Max(1, value);
+        }
+
+        /// <summary>Best-effort time budget; one operation is always allowed to make progress.</summary>
+        public static float FrameBudgetMilliseconds
+        {
+            get => _frameBudgetMilliseconds;
+            set => _frameBudgetMilliseconds = Mathf.Clamp(value, 0.01f, 1000f);
+        }
+
+        public static int MaxOperationsPerFrame
+        {
+            get => _maxOperationsPerFrame;
+            set => _maxOperationsPerFrame = Mathf.Max(1, value);
+        }
+
         public static void Initialize()
         {
             if (_mainThreadId == 0)
-            {
                 _mainThreadId = Thread.CurrentThread.ManagedThreadId;
+            lock (RuntimeSync)
+            {
+                // OnDestroy deliberately leaves a stopped queue to reject work until this restart.
+                if (_workQueue == null || !_workQueue.IsAccepting)
+                    _workQueue = new MainThreadWorkQueue();
             }
+            _ = Instance;
+        }
 
-            var _ = Instance;
+        /// <summary>
+        /// Unity invokes this before scene loading when domain reload is disabled. Old operations
+        /// retain their old queue/lifetime and are canceled independently of the new runtime state.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticRuntimeState()
+        {
+            var stopped = new MainThreadWorkQueue();
+            stopped.Dispose();
+            MainThreadWorkQueue previous;
+            lock (RuntimeSync)
+            {
+                previous = _workQueue;
+                _workQueue = stopped;
+                _instance = null;
+                _mainThreadId = 0;
+                _frameBudgetMilliseconds = 1.0f;
+                _maxOperationsPerFrame = 100;
+            }
+            previous?.Dispose();
         }
 
         public static bool IsMainThread => Thread.CurrentThread.ManagedThreadId == _mainThreadId;
@@ -62,41 +129,59 @@ namespace LiveLink
 #endif
         }
 
-        /// <summary>
-        /// Enqueues an action to be executed on the main thread.
-        /// Thread-safe method that can be called from any thread.
-        /// </summary>
-        /// <param name="action">The action to execute on the main thread.</param>
         public static void Enqueue(Action action)
         {
             if (action == null)
             {
-                Debug.LogWarning("[LiveLink] Attempted to enqueue null action.");
+                if (IsMainThread) Debug.LogWarning("[LiveLink] Attempted to enqueue null action.");
                 return;
             }
-
-            _executionQueue.Enqueue(action);
-            _queued = true;
+            WorkQueue.TryEnqueue(action);
         }
 
-        /// <summary>
-        /// Enqueues an action with exception handling.
-        /// </summary>
-        /// <param name="action">The action to execute.</param>
-        /// <param name="errorContext">Context string for error logging.</param>
         public static void EnqueueSafe(Action action, string errorContext = "MainThreadDispatcher")
         {
+            if (action == null) return;
             Enqueue(() =>
             {
-                try
-                {
-                    action?.Invoke();
-                }
+                try { action(); }
                 catch (Exception ex)
                 {
                     Debug.LogError($"[LiveLink] Error in {errorContext}: {ex.Message}\n{ex.StackTrace}");
                 }
             });
+        }
+
+        public static Task<T> ExecuteAsync<T>(
+            Func<T> operation,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            return WorkQueue.ExecuteAsync(operation, cancellationToken);
+        }
+
+        public static Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> operation,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            return WorkQueue.ExecuteAsync(operation, cancellationToken);
+        }
+
+        public static void LogSafe(string message)
+        {
+            if (IsMainThread) Debug.Log(message);
+            else Enqueue(() => Debug.Log(message));
+        }
+
+        public static void LogWarningSafe(string message)
+        {
+            if (IsMainThread) Debug.LogWarning(message);
+            else Enqueue(() => Debug.LogWarning(message));
+        }
+
+        public static void LogErrorSafe(string message)
+        {
+            if (IsMainThread) Debug.LogError(message);
+            else Enqueue(() => Debug.LogError(message));
         }
 
         private void Awake()
@@ -106,61 +191,62 @@ namespace LiveLink
                 Destroy(gameObject);
                 return;
             }
-
             _instance = this;
             _mainThreadId = Thread.CurrentThread.ManagedThreadId;
-            DontDestroyOnLoad(gameObject);
+            if (Application.isPlaying) DontDestroyOnLoad(gameObject);
         }
 
         private void Update()
         {
-            // Early exit if nothing is queued
-            if (!_queued) return;
-
-            // Process all queued actions
+            MainThreadWorkQueue queue = WorkQueue;
+            var stopwatch = Stopwatch.StartNew();
             int processedCount = 0;
-            const int maxPerFrame = 100; // Prevent frame stalls
-
-            while (processedCount < maxPerFrame && _executionQueue.TryDequeue(out Action action))
+            while (processedCount < MaxOperationsPerFrame && queue.TryStartNext())
             {
-                try
-                {
-                    action?.Invoke();
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogError($"[LiveLink] Exception in dispatched action: {ex.Message}\n{ex.StackTrace}");
-                }
                 processedCount++;
-            }
-
-            // Check if queue is now empty
-            if (_executionQueue.IsEmpty)
-            {
-                _queued = false;
+                if (stopwatch.Elapsed.TotalMilliseconds >= FrameBudgetMilliseconds)
+                    break;
             }
         }
 
         private void OnDestroy()
         {
-            if (_instance == this)
+            MainThreadWorkQueue previous = null;
+            lock (RuntimeSync)
             {
+                if (_instance != this)
+                    return;
                 _instance = null;
+                previous = _workQueue;
+                // Keep the stopped queue so late producers reject until Initialize restarts runtime.
             }
+            previous?.Dispose();
         }
 
-        /// <summary>
-        /// Clears all pending actions from the queue.
-        /// </summary>
+        /// <summary>Cancels all pending awaitable operations and drops fire-and-forget actions.</summary>
         public static void ClearQueue()
         {
-            while (_executionQueue.TryDequeue(out _)) { }
-            _queued = false;
+            WorkQueue.ClearQueue();
         }
 
-        /// <summary>
-        /// Gets the number of pending actions in the queue.
-        /// </summary>
-        public static int PendingCount => _executionQueue.Count;
+        public static int PendingCount => WorkQueue.QueuedCount;
+        public static int QueuedCount => WorkQueue.QueuedCount;
+        public static int RunningCount => WorkQueue.RunningCount;
+    }
+
+    /// <summary>Engine-independent interface facade over Unity's main-thread queue.</summary>
+    public sealed class UnityMainThreadScheduler : IExecutionScheduler
+    {
+        public Task<T> ExecuteAsync<T>(Func<T> operation, CancellationToken cancellationToken)
+        {
+            return MainThreadDispatcher.ExecuteAsync(operation, cancellationToken);
+        }
+
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> operation,
+            CancellationToken cancellationToken)
+        {
+            return MainThreadDispatcher.ExecuteAsync(operation, cancellationToken);
+        }
     }
 }

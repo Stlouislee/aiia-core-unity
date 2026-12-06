@@ -1,4 +1,8 @@
 <linker>
+  <!-- Preservation reduces stripping failures; generated direct invocations remain the AOT path. -->
+  <assembly fullname="AIIA.Core" preserve="all" />
+  <assembly fullname="LiveLink" preserve="all" />
+  <assembly fullname="LiveLink.Gltf" preserve="all" />
   <assembly fullname="LiveLink.AgentRuntime" preserve="all" />
   <assembly fullname="Microsoft.Agents.AI" preserve="all" />
   <assembly fullname="Microsoft.Agents.AI.Abstractions" preserve="all" />

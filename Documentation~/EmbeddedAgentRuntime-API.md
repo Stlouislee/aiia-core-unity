@@ -2,25 +2,30 @@
 
 ## Overview
 
-`EmbeddedAgentRuntime` hosts a Microsoft Agent Framework `AIAgent` inside Unity. It connects to MCP servers (local and remote), A2A agents, and an LLM backend to provide a fully-featured in-app AI agent.
+`EmbeddedAgentRuntime` hosts a Microsoft Agent Framework `AIAgent` inside Unity. It combines:
 
-The API aligns with the **Microsoft Agent Framework** conventions (`AgentResponse`, `AgentResponseUpdate`, `ChatMessage`, `AIContent`).
+- an OpenAI-compatible chat backend;
+- first-party Unity capabilities, called in process by default;
+- an optional loopback MCP compatibility transport;
+- downstream MCP servers;
+- remote A2A delegates;
+- persistent chat history;
+- UnityEvents for UI integration.
+
+The Microsoft Agent Framework response types remain available. AIIA-owned `AgentRequest`/`AgentResult`/`AgentEvent` contracts are available when callers should not depend on framework types.
 
 ---
 
 ## Quick Start
 
 ```csharp
-// Get reference (Inspector or code)
 [SerializeField] private EmbeddedAgentRuntime _agentRuntime;
 
-// Send a message and get the full structured response
+// Structured response
 AgentResponse response = await _agentRuntime.RunAsync("Move the chair to the left");
 
-// Access the text answer
 string answer = response.Text;
 
-// Inspect intermediate steps (tool calls, tool results, etc.)
 foreach (ChatMessage msg in response.Messages)
 {
     foreach (AIContent content in msg.Contents)
@@ -40,16 +45,15 @@ foreach (ChatMessage msg in response.Messages)
     }
 }
 
-// Check token usage
 if (response.Usage != null)
 {
-    Debug.Log($"Input tokens: {response.Usage.InputTokenCount}");
-    Debug.Log($"Output tokens: {response.Usage.OutputTokenCount}");
+    Debug.Log($"Tokens: {response.Usage.InputTokenCount} in / {response.Usage.OutputTokenCount} out");
 }
 
-// Check finish reason
-Debug.Log($"Finish reason: {response.FinishReason}"); // Stop, ToolCalls, Length, etc.
+Debug.Log($"Finish reason: {response.FinishReason}");
 ```
+
+`RunAsync(string)` uses the `"default"` local session. Use `RunAsync(AgentRequest)` with an explicit `SessionId` when a web/A2A caller must not share the local UI conversation.
 
 ---
 
@@ -57,36 +61,35 @@ Debug.Log($"Finish reason: {response.FinishReason}"); // Stop, ToolCalls, Length
 
 ### `RunAsync(string message, CancellationToken) → Task<AgentResponse>`
 
-**Primary API.** Sends a message and returns a structured `AgentResponse` containing:
+Primary Microsoft Agent Framework API. Returns:
 
 | Property | Type | Description |
-|----------|------|-------------|
-| `Text` | `string` | Aggregated text from all messages (convenience) |
-| `Messages` | `IList<ChatMessage>` | All messages produced during the run, including intermediate tool call/result messages |
-| `Usage` | `UsageDetails` | Token counts (input, output, total) |
-| `FinishReason` | `ChatFinishReason?` | Why the agent stopped: `Stop`, `ToolCalls`, `Length`, `ContentFilter`, etc. |
-| `AdditionalProperties` | `Dictionary` | Provider-specific metadata |
+|---|---|---|
+| `Text` | `string` | Aggregated text |
+| `Messages` | `IList<ChatMessage>` | All messages, including tool calls and results |
+| `Usage` | `UsageDetails` | Input/output/total token counts |
+| `FinishReason` | `ChatFinishReason?` | `Stop`, `ToolCalls`, `Length`, `ContentFilter`, etc. |
+| `AdditionalProperties` | dictionary | Provider-specific metadata |
 
-Each `ChatMessage` contains a `Contents` list with typed `AIContent` items:
+`ChatMessage.Contents` can contain `TextContent`, `FunctionCallContent`, `FunctionResultContent` and `DataContent`.
 
-- `TextContent` — text output
-- `FunctionCallContent` — agent wants to call a tool (has `Name`, `Arguments`, `CallId`)
-- `FunctionResultContent` — result of a tool call (has `CallId`, `Result`)
-- `DataContent` — binary data (images, audio, etc.)
+Errors are recorded in `LastError`, logged, reported through `OnError` and rethrown. `OperationCanceledException` is rethrown untouched so callers can distinguish cancellation from timeout.
+
+### `RunAsync(AgentRequest request, CancellationToken) → Task<AgentResult>`
+
+Framework-neutral overload. `AgentRequest.SessionId` selects an isolated conversation. Returns `AgentResult` with `Success`, `SessionId`, `Text` and error fields.
 
 ### `RunStreamingAsync(string message, CancellationToken) → IAsyncEnumerable<AgentResponseUpdate>`
 
-Streaming variant. Yields `AgentResponseUpdate` chunks as the agent produces them.
+Streams framework updates:
 
 ```csharp
 await foreach (AgentResponseUpdate update in _agentRuntime.RunStreamingAsync("Tell me a story"))
 {
-    // Text chunk
     if (update.Text != null)
         uiText.text += update.Text;
 
-    // Tool call in progress
-    foreach (var content in update.Contents)
+    foreach (AIContent content in update.Contents)
     {
         if (content is FunctionCallContent call)
             ShowToolCallUI(call.Name, call.Arguments);
@@ -94,118 +97,152 @@ await foreach (AgentResponseUpdate update in _agentRuntime.RunStreamingAsync("Te
 }
 ```
 
-Each `AgentResponseUpdate` has:
+Each update exposes `Text`, `Contents`, `Role` and `FinishReason`.
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `Text` | `string?` | Text portion of this update (null if non-text) |
-| `Contents` | `IList<AIContent>` | Typed content items in this update |
-| `Role` | `ChatRole?` | Who produced this update (assistant, tool, etc.) |
-| `FinishReason` | `ChatFinishReason?` | Present on the final update |
+### `RunStreamingAsync(AgentRequest request, CancellationToken) → IAsyncEnumerable<AgentEvent>`
+
+Framework-neutral streaming. Yields AIIA `AgentEvent` values (`delta`, tool activity, completion or failure) tagged with the session ID. Use this when a transport should not reference Microsoft Agent Framework types.
 
 ### `SendMessageAsync(string message, CancellationToken) → Task<string>`
 
-**Convenience wrapper.** Returns only the text result. Equivalent to:
+Convenience wrapper returning only `response.Text`. Retained for backward compatibility.
 
-```csharp
-string text = (await RunAsync(message, ct)).Text;
-```
+### `SubmitMessage(string)` / `SendMessage(string)`
 
-Retained for backward compatibility. Prefer `RunAsync` for new code.
+Fire-and-forget variants. `SendMessage` shadows `MonoBehaviour.SendMessage`; prefer `SubmitMessage` in new code. Observe results through `OnResponseReceived`, `OnError` and `OnTurnEnded`.
 
-### `SubmitMessage(string message)` / `SendMessage(string message)`
+### `StartTurn(string)` / `CancelTurn()`
 
-Fire-and-forget variants. Use with `OnResponseReceived` / `OnError` events.
+Event-driven turn API for UI:
+
+- `StartTurn` streams through `OnResponseDelta`, `OnToolCall`, `OnToolResult`, `OnResponseReceived` and always ends with `OnTurnEnded`.
+- Only one turn runs at a time. Calling `StartTurn` while `IsStreaming` is true is ignored; cancel first.
+- `StartTurn` honors the component's `Turn Timeout Seconds` (default 120; `0` disables).
+- `CancelTurn` is safe when idle.
 
 ---
 
 ## Properties
 
 | Property | Type | Description |
-|----------|------|-------------|
-| `Config` | `AgentRuntimeConfig` | The configuration asset |
-| `LiveLinkManager` | `LiveLinkManager` | Associated LiveLink manager |
-| `IsInitialized` | `bool` | Whether the runtime has completed initialization |
-| `IsBusy` | `bool` | Whether a request is currently being processed |
-| `Status` | `string` | Current status text (`"Idle"`, `"Running agent..."`, `"Response received."`) |
+|---|---|---|
+| `Config` | `AgentRuntimeConfig` | Configuration asset |
+| `LiveLinkManager` | `LiveLinkManager` | Associated manager and capability runtime |
+| `IsInitialized` | `bool` | Initialization completed |
+| `IsBusy` | `bool` | At least one run is active |
+| `IsStreaming` | `bool` | A `StartTurn` turn is active |
+| `Status` | `string` | Current status text |
 | `LastResponse` | `string` | Text of the most recent response |
-| `LastAgentResponse` | `AgentResponse?` | Full structured response from the most recent `RunAsync` |
-| `LastError` | `string` | Most recent error message |
-| `ConnectedServerCount` | `int` | Number of connected MCP servers |
-| `AvailableToolNames` | `IReadOnlyList<string>` | Names of all available tools |
+| `LastAgentResponse` | `AgentResponse` | Full most recent response |
+| `LastError` | `string` | Most recent error |
+| `ConnectedServerCount` | `int` | Connected downstream MCP servers |
+| `AvailableToolNames` | `IReadOnlyList<string>` | Tool names currently exposed |
 
 ---
 
 ## Events (Unity Inspector)
 
-These are `UnityEvent` fields — assignable from the Inspector for drag-and-drop wiring.
+All events are public `UnityEvent` fields, assignable from the Inspector and raised on the Unity main thread.
 
 | Event | Signature | When |
-|-------|-----------|------|
-| `OnResponseReceived` | `UnityEvent<string>` | Agent completed a response (text payload) |
-| `OnError` | `UnityEvent<string>` | An error occurred (error message payload) |
+|---|---|---|
+| `OnResponseReceived` | `UnityEvent<string>` | A turn completed and produced final text |
+| `OnResponseDelta` | `UnityEvent<string>` | Incremental text chunk during `StartTurn` |
+| `OnError` | `UnityEvent<string>` | Initialization or request failure |
 | `OnStatusChanged` | `UnityEvent<string>` | Status text changed |
-| `OnToolCall` | `UnityEvent<string, string>` | Agent invoked a tool (tool name, args JSON) |
+| `OnToolCall` | `UnityEvent<string, string>` | Tool invoked (name, arguments JSON) |
+| `OnToolResult` | `UnityEvent<string, string>` | Tool returned during `StartTurn` (name, result) |
+| `OnTurnEnded` | `UnityEvent<string>` | End of every `StartTurn`: `completed`, `cancelled` or `failed` |
 | `OnConnectionLost` | `UnityEvent<string>` | MCP server disconnected (server name) |
 | `OnConnectionRestored` | `UnityEvent<string>` | MCP server reconnected (server name) |
 
-> **Note:** Events fire on the main thread. `RunAsync` / `RunStreamingAsync` callers
-> get the same information from the return value and don't need to rely on events.
+Callers of `RunAsync` / `RunStreamingAsync` get the same information from the return value; events are primarily for Inspector-wired UI.
 
 ---
 
 ## Lifecycle
 
 ```csharp
-// Auto-initializes on first RunAsync call if _autoInitialize is true.
-// Or initialize explicitly:
+// Optional: initialize explicitly. RunAsync auto-initializes when needed.
 await _agentRuntime.InitializeAsync();
 
-// Run queries
-AgentResponse r1 = await _agentRuntime.RunAsync("What do you see?");
-AgentResponse r2 = await _agentRuntime.RunAsync("Move that object left");
+AgentResponse first = await _agentRuntime.RunAsync("What do you see?");
 
-// Reset conversation (clears chat history, creates new session)
+// Rebuild the agent, connections and tool list (required after some config changes).
+await _agentRuntime.ReinitializeAsync();
+
+// Reset only the local conversation.
 await _agentRuntime.ResetSessionAsync();
 
-// Shutdown (disconnects all MCP/A2A servers, releases resources)
+// Reset a specific isolated session.
+await _agentRuntime.ResetSessionAsync("a2a:task-123");
+
+// Cancel a StartTurn turn.
+_agentRuntime.CancelTurn();
+
+// Release MCP/A2A connections and session state.
 await _agentRuntime.ShutdownAsync();
 ```
+
+`ResetSessionAsync` waits for the named session's current turn. `ShutdownAsync` cancels in-flight turns, disposes client connections and clears session state; it is also invoked from `OnDestroy` as a best-effort teardown.
+
+### Initialization behavior
+
+- `Auto Initialize` calls `InitializeAsync` from `Start`.
+- Initialization is serialized; concurrent calls do not create duplicate clients.
+- `Allow Scene Mutation Tools` and the local transport are applied while the tool list is built. Reinitialize after changing them.
+- Downstream MCP connection failures are reported without preventing the local capability surface from starting, where the runtime can continue safely.
+- A2A hosting starts only when `A2AHostConfig.Enabled` is true.
+
+### Persistent history
+
+When `Enable Persistent Chat History` is on, each session maps to a history file under `Application.persistentDataPath/<StorageSubdirectory>`. `Conversation ID` selects the local/default stream. Explicit session IDs are namespaced separately so an A2A caller cannot resume the local UI conversation.
 
 ---
 
 ## Play Mode Chat Window
 
-A built-in editor window for interactive testing during Play Mode.
+**Open:** `LiveLink > Agent Chat`, or **Open Chat Window** in the Inspector.
 
-**Open:** `LiveLink > Agent Chat` or click **"Open Chat Window"** in the Inspector.
+Features:
 
-**Features:**
-- Streaming text display with real-time `AgentResponseUpdate` processing
-- Collapsible tool call/result foldouts with name, args, call ID
-- Per-response token usage, duration, finish reason
-- Stop button for cancelling in-flight requests
-- Enter to send, Shift+Enter for newline
+- streaming text display;
+- collapsible tool call/result sections;
+- per-response token usage, duration and finish reason;
+- stop button using `CancelTurn`;
+- Enter to send, Shift+Enter for newline;
+- auto-scroll, usage and clear controls.
 
-The chat window uses `RunStreamingAsync` internally, demonstrating the recommended pattern for rich agent interaction.
+The window uses `StartTurn`/streaming internals and demonstrates the event-driven integration pattern.
 
 ---
 
 ## Alignment with Microsoft Agent Framework
 
 | Microsoft Agent Framework | EmbeddedAgentRuntime |
-|--------------------------|---------------------|
-| `AIAgent.RunAsync()` → `AgentResponse` | `RunAsync()` → `AgentResponse` (direct pass-through) |
-| `AIAgent.RunStreamingAsync()` → `IAsyncEnumerable<AgentResponseUpdate>` | `RunStreamingAsync()` → same (direct pass-through) |
-| `AgentResponse.Messages` | Same — all intermediate steps visible |
-| `AgentResponse.Usage` | Same — token usage tracked |
-| `AgentResponse.FinishReason` | Same — stop reason exposed |
-| `FunctionCallContent` in Messages | Same — plus `OnToolCall` event for Inspector wiring |
-| `FunctionResultContent` in Messages | Same — tool results visible in Messages |
+|---|---|
+| `AIAgent.RunAsync()` → `AgentResponse` | `RunAsync(string)` → `AgentResponse` |
+| `AIAgent.RunStreamingAsync()` → `IAsyncEnumerable<AgentResponseUpdate>` | `RunStreamingAsync(string)` → same |
+| `AgentResponse.Messages` | Same; all intermediate steps visible |
+| `AgentResponse.Usage` | Same |
+| `AgentResponse.FinishReason` | Same |
+| `FunctionCallContent` / `FunctionResultContent` | Same, plus Unity tool events |
 
-The runtime wraps `AIAgent` and adds Unity-specific concerns:
-- Main-thread dispatching for Unity API safety
-- Inspector-assignable events
-- MCP server lifecycle management
-- A2A agent connection management
-- Automatic initialization with retry
+The component adds Unity-specific concerns:
+
+- main-thread event dispatch and Unity API safety;
+- in-process capability tools with no localhost dependency;
+- MCP/A2A connection lifecycle;
+- Inspector-assignable events;
+- explicit session isolation;
+- persisted conversation history.
+
+---
+
+## Error and cancellation semantics
+
+- Invalid input and provider failures are reported through `LastError`, `OnError` and the returned result/exception.
+- `OperationCanceledException` from the caller's token is not converted into a generic failure.
+- A `StartTurn` timeout cancels the turn and ends with `cancelled` or `failed` as appropriate.
+- A tool failure is visible in the response messages and tool events; the model may receive the error text as a tool result.
+- A post-dispatch capability timeout is reported as an unknown outcome, not a safe-to-retry failure.

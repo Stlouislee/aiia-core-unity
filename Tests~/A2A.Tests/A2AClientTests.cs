@@ -357,7 +357,7 @@ namespace A2A.Tests
             using (JsonDocument doc = JsonDocument.Parse(capturedBody))
             {
                 Assert.Equal("2.0", doc.RootElement.GetProperty("jsonrpc").GetString());
-                Assert.Equal("tasks/get", doc.RootElement.GetProperty("method").GetString());
+                Assert.Equal("GetTask", doc.RootElement.GetProperty("method").GetString());
                 Assert.Equal("task-1", doc.RootElement.GetProperty("params").GetProperty("id").GetString());
                 Assert.Equal(5, doc.RootElement.GetProperty("params").GetProperty("historyLength").GetInt32());
             }
@@ -476,7 +476,7 @@ namespace A2A.Tests
             using (JsonDocument doc = JsonDocument.Parse(capturedBody))
             {
                 Assert.Equal("2.0", doc.RootElement.GetProperty("jsonrpc").GetString());
-                Assert.Equal("tasks/cancel", doc.RootElement.GetProperty("method").GetString());
+                Assert.Equal("CancelTask", doc.RootElement.GetProperty("method").GetString());
                 Assert.Equal("t1", doc.RootElement.GetProperty("params").GetProperty("id").GetString());
             }
         }
@@ -591,14 +591,10 @@ namespace A2A.Tests
                         }
                     });
 
-                Assert.Equal(3, events.Count);
+                Assert.Single(events);
                 Assert.NotNull(events[0].Message);
                 Assert.Equal("Hello", events[0].Message.Parts[0].Text);
-                Assert.NotNull(events[1].Message);
-                Assert.Equal(" World", events[1].Message.Parts[0].Text);
-                Assert.NotNull(events[2].StatusUpdate);
-                Assert.Equal(A2ATaskState.Completed, events[2].StatusUpdate.Status.State);
-                Assert.Equal(new[] { "Hello", " World" }, textChunks.ToArray());
+                Assert.Equal(new[] { "Hello" }, textChunks.ToArray());
             }
         }
 
@@ -614,7 +610,16 @@ namespace A2A.Tests
                     Status = new A2ATaskStatus { State = A2ATaskState.Completed }
                 }
             };
-            string ssePayload = "event: complete\ndata: " + ToJsonRpcResult(complete, "req") + "\n\n";
+            var initial = new A2AStreamResponse
+            {
+                Task = new A2ATask
+                {
+                    Id = "t1", ContextId = "c1",
+                    Status = new A2ATaskStatus { State = A2ATaskState.Working }
+                }
+            };
+            string ssePayload = "event: message\ndata: " + ToJsonRpcResult(initial, "req") + "\n\n"
+                + "event: complete\ndata: " + ToJsonRpcResult(complete, "req") + "\n\n";
 
             var handler = new MockHttpHandler(req =>
                 new HttpResponseMessage(HttpStatusCode.OK)
@@ -627,8 +632,9 @@ namespace A2A.Tests
                 List<A2AStreamResponse> events = await client.SendMessageStreamingAsync(
                     A2AMessage.CreateUserTextMessage("test"));
 
-                Assert.Single(events);
-                Assert.NotNull(events[0].StatusUpdate);
+                Assert.Equal(2, events.Count);
+                Assert.NotNull(events[0].Task);
+                Assert.NotNull(events[1].StatusUpdate);
             }
         }
 
@@ -678,7 +684,7 @@ namespace A2A.Tests
                 List<A2AStreamResponse> events = await client.SendMessageStreamingAsync(
                     A2AMessage.CreateUserTextMessage("multi-line test"));
 
-                Assert.Equal(2, events.Count);
+                Assert.Single(events);
                 Assert.Equal("hello world", events[0].Message.Parts[0].Text);
             }
         }
@@ -701,7 +707,7 @@ namespace A2A.Tests
         // ───────────────────── Reconnection ─────────────────────
 
         [Fact]
-        public async Task SendMessageStreamingAsync_ConnectionDropped_ReconnectsAndCollectsAllChunks()
+        public async Task SendMessageStreamingAsync_ConnectionDropped_ReconnectsWithoutExpandingRetryBudget()
         {
             int callCount = 0;
 
@@ -761,10 +767,8 @@ namespace A2A.Tests
                 List<A2AStreamResponse> events = await client.SendMessageStreamingAsync(
                     A2AMessage.CreateUserTextMessage("reconnect test"));
 
-                Assert.Equal(3, events.Count);
+                Assert.Single(events);
                 Assert.Equal("chunk1", events[0].Message.Parts[0].Text);
-                Assert.Equal("chunk2", events[1].Message.Parts[0].Text);
-                Assert.NotNull(events[2].StatusUpdate);
                 Assert.True(callCount >= 2, "Client should have reconnected at least once");
             }
         }
@@ -813,7 +817,9 @@ namespace A2A.Tests
             protected override Task<HttpResponseMessage> SendAsync(
                 HttpRequestMessage request, CancellationToken cancellationToken)
             {
-                return Task.FromResult(_responder(request));
+                HttpResponseMessage response = _responder(request);
+                response.Headers.TryAddWithoutValidation(A2AProtocol.VersionHeader, A2AProtocol.Version);
+                return Task.FromResult(response);
             }
         }
     }

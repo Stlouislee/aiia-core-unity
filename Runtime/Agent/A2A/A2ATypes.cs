@@ -2,9 +2,89 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace LiveLink.Agent.A2A
 {
+    public static class A2AProtocol
+    {
+        public const string Version = "1.0";
+        public const string VersionHeader = "A2A-Version";
+        public const string JsonRpcProtocolBinding = "JSONRPC";
+
+        public const int TaskNotFoundError = -32001;
+        public const int TaskNotCancelableError = -32002;
+        public const int UnsupportedOperationError = -32004;
+        public const int InvalidAgentResponseError = -32006;
+        public const int VersionNotSupportedError = -32009;
+
+        public static bool IsVersionCompatible(string version)
+        {
+            if (string.IsNullOrWhiteSpace(version)) return false;
+            if (!System.Version.TryParse(version.Trim(), out System.Version parsed)) return false;
+            return parsed.Major == 1 && parsed.Minor == 0;
+        }
+    }
+
+    /// <summary>Authenticated transport identity. Client supplied context/task ids are not identities.</summary>
+    public sealed class A2APrincipal
+    {
+        public string Id { get; }
+        public bool IsAuthenticated { get; }
+
+        public A2APrincipal(string id, bool isAuthenticated)
+        {
+            if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Principal id is required.", nameof(id));
+            Id = id.Trim();
+            IsAuthenticated = isAuthenticated;
+        }
+    }
+
+    public sealed class A2AAuthenticationRequest
+    {
+        public IReadOnlyDictionary<string, string> Headers { get; }
+        public string RemoteAddress { get; }
+
+        public A2AAuthenticationRequest(IReadOnlyDictionary<string, string> headers, string remoteAddress)
+        {
+            Headers = headers ?? new Dictionary<string, string>();
+            RemoteAddress = remoteAddress;
+        }
+    }
+
+    /// <summary>Injection point for deployments that authenticate more than the configured single bearer.</summary>
+    public interface IA2AAuthenticator
+    {
+        Task<A2APrincipal> AuthenticateAsync(
+            A2AAuthenticationRequest request,
+            CancellationToken cancellationToken);
+    }
+
+    /// <summary>Trusted per-request data passed to the embedded agent, never populated from tool arguments.</summary>
+    public sealed class A2ARequestContext
+    {
+        public A2APrincipal Principal { get; }
+        public string ContextId { get; }
+        public string TaskId { get; }
+        public string MessageId { get; }
+        public string Text { get; }
+
+        internal A2ARequestContext(
+            A2APrincipal principal,
+            string contextId,
+            string taskId,
+            string messageId,
+            string text)
+        {
+            Principal = principal;
+            ContextId = contextId;
+            TaskId = taskId;
+            MessageId = messageId;
+            Text = text;
+        }
+    }
+
     /// <summary>
     /// A2A Agent Card — describes a remote agent's capabilities and endpoints.
     /// Fetched from /.well-known/agent-card.json per the A2A v1.0 spec.
@@ -90,21 +170,26 @@ namespace LiveLink.Agent.A2A
         [JsonPropertyName("taskId")]
         public string TaskId { get; set; }
 
-        public static A2AMessage CreateUserTextMessage(string text)
+        [JsonPropertyName("contextId")]
+        public string ContextId { get; set; }
+
+        public static A2AMessage CreateUserTextMessage(string text, string contextId = null)
         {
             return new A2AMessage
             {
                 Role = "ROLE_USER",
-                Parts = new List<A2APart> { A2APart.FromText(text) }
+                Parts = new List<A2APart> { A2APart.FromText(text) },
+                ContextId = contextId
             };
         }
 
-        public static A2AMessage CreateAgentTextMessage(string text)
+        public static A2AMessage CreateAgentTextMessage(string text, string contextId = null)
         {
             return new A2AMessage
             {
                 Role = "ROLE_AGENT",
-                Parts = new List<A2APart> { A2APart.FromText(text) }
+                Parts = new List<A2APart> { A2APart.FromText(text) },
+                ContextId = contextId
             };
         }
     }
@@ -565,6 +650,13 @@ namespace LiveLink.Agent.A2A
 
         [JsonPropertyName("params")]
         public object Params { get; set; }
+
+        /// <summary>
+        /// Optional LiveLink routing extension. Standard A2A peers should put contextId on the message;
+        /// this envelope field is accepted as a fallback for older/local transports.
+        /// </summary>
+        [JsonPropertyName("contextId")]
+        public string ContextId { get; set; }
     }
 
     /// <summary>
@@ -583,6 +675,10 @@ namespace LiveLink.Agent.A2A
 
         [JsonPropertyName("error")]
         public JsonRpcError Error { get; set; }
+
+        /// <summary>Optional response routing extension; the result payload remains unchanged.</summary>
+        [JsonPropertyName("contextId")]
+        public string ContextId { get; set; }
     }
 
     /// <summary>
@@ -607,6 +703,15 @@ namespace LiveLink.Agent.A2A
     {
         [JsonPropertyName("message")]
         public A2AMessage Message { get; set; }
+
+        [JsonPropertyName("configuration")]
+        public MessageSendConfiguration Configuration { get; set; }
+    }
+
+    public class MessageSendConfiguration
+    {
+        [JsonPropertyName("returnImmediately")]
+        public bool ReturnImmediately { get; set; }
     }
 
     /// <summary>
@@ -616,10 +721,13 @@ namespace LiveLink.Agent.A2A
     {
         [JsonPropertyName("message")]
         public A2AMessage Message { get; set; }
+
+        [JsonPropertyName("configuration")]
+        public MessageSendConfiguration Configuration { get; set; }
     }
 
     /// <summary>
-    /// Params for the "tasks/get" JSON-RPC method.
+    /// Params for the "GetTask" JSON-RPC method.
     /// Ref: A2A spec section 7.1
     /// </summary>
     public class GetTaskRequest
@@ -632,7 +740,7 @@ namespace LiveLink.Agent.A2A
     }
 
     /// <summary>
-    /// Params for the "tasks/cancel" JSON-RPC method.
+    /// Params for the "CancelTask" JSON-RPC method.
     /// Ref: A2A spec section 7.2
     /// </summary>
     public class CancelTaskRequest

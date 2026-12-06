@@ -7,11 +7,13 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using AIIA.Core.Capabilities;
 using UnityEngine;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using LiveLink.Network;
 using LiveLink.Tools;
+using LiveLink.Capabilities;
 
 namespace LiveLink
 {
@@ -38,19 +40,36 @@ namespace LiveLink
         }
     }
 
+    internal sealed class McpHttpRequestException : IOException
+    {
+        public int StatusCode { get; }
+
+        public McpHttpRequestException(int statusCode, string message)
+            : base(message)
+        {
+            StatusCode = statusCode;
+        }
+    }
+
     internal sealed class McpSseConnection : IDisposable
     {
+        private static readonly TimeSpan WriteDeadline = TimeSpan.FromSeconds(30);
         private readonly TcpClient _client;
         private readonly NetworkStream _stream;
+        private readonly CancellationToken _serverCancellationToken;
         private readonly SemaphoreSlim _writeLock = new SemaphoreSlim(1, 1);
         private bool _isDisposed;
 
         public bool IsConnected => _client != null && _client.Connected && !_isDisposed;
 
-        public McpSseConnection(TcpClient client, NetworkStream stream)
+        public McpSseConnection(
+            TcpClient client,
+            NetworkStream stream,
+            CancellationToken serverCancellationToken = default(CancellationToken))
         {
             _client = client;
             _stream = stream;
+            _serverCancellationToken = serverCancellationToken;
         }
 
         public async Task SendEventAsync(string eventType, string data)
@@ -71,25 +90,29 @@ namespace LiveLink
             }
 
             byte[] buffer = Encoding.UTF8.GetBytes(payload);
-            await _writeLock.WaitAsync();
-            try
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(_serverCancellationToken))
             {
-                if (_isDisposed)
+                deadline.CancelAfter(WriteDeadline);
+                await _writeLock.WaitAsync(deadline.Token).ConfigureAwait(false);
+                try
                 {
-                    return;
-                }
+                    if (_isDisposed)
+                    {
+                        return;
+                    }
 
-                await _stream.WriteAsync(buffer, 0, buffer.Length);
-                await _stream.FlushAsync();
-            }
-            catch
-            {
-                Close();
-                throw;
-            }
-            finally
-            {
-                _writeLock.Release();
+                    await _stream.WriteAsync(buffer, 0, buffer.Length, deadline.Token).ConfigureAwait(false);
+                    await _stream.FlushAsync(deadline.Token).ConfigureAwait(false);
+                }
+                catch
+                {
+                    Close();
+                    throw;
+                }
+                finally
+                {
+                    _writeLock.Release();
+                }
             }
         }
 
@@ -120,7 +143,10 @@ namespace LiveLink
         public string SessionId { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime LastActivityAt { get; set; }
+        /// <summary>True after a successful initialize response (not the lifecycle notification).</summary>
         public bool IsInitialized { get; set; }
+        public bool HasReceivedInitializedNotification { get; set; }
+        public string ProtocolVersion { get; set; }
         public McpSseConnection SseConnection { get; set; }
         public JObject ClientInfo { get; set; }
 
@@ -150,12 +176,74 @@ namespace LiveLink
     /// </summary>
     public class MCPHttpServer : IDisposable
     {
+
+        /// <summary>
+        /// Origins permitted to call this server from a browser. Empty = none, which is the default.
+        /// </summary>
+        /// <remarks>
+        /// Was a hardcoded <c>Access-Control-Allow-Origin: *</c>. Combined with a loopback listener
+        /// that is not a mild setting — it means ANY web page the developer visits while the editor is
+        /// running can script requests to 127.0.0.1, mutate the scene and drain the API key, because
+        /// the browser will happily deliver a cross-origin response the server said was allowed. A
+        /// local-only listener is not protection against the browser; the browser is already inside.
+        /// An empty allow-list omits the header entirely, so browsers refuse the response.
+        /// </remarks>
+        public static readonly System.Collections.Generic.HashSet<string> AllowedOrigins =
+            new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+
+        // Origin validation is browser request rejection, not client authorization. Non-browser
+        // MCP clients normally omit Origin and continue to use the external-auth policy below.
+        static bool IsOriginAllowed(string requestOrigin)
+        {
+            return string.IsNullOrEmpty(requestOrigin) || AllowedOrigins.Contains(requestOrigin);
+        }
+
+        /// <summary>
+        /// Emits an allow-origin header only for an origin on the list.
+        /// </summary>
+        static string AllowOriginHeader(string requestOrigin)
+        {
+            if (string.IsNullOrEmpty(requestOrigin) || !AllowedOrigins.Contains(requestOrigin))
+            {
+                return string.Empty;
+            }
+
+            // Echo the specific origin, never "*", and mark the response as varying by Origin so a
+            // shared cache cannot serve one site's allowed response to another.
+            return "Access-Control-Allow-Origin: " + requestOrigin + "\r\n"
+                 + "Vary: Origin\r\n";
+        }
+
+        /// <summary>
+        /// The Origin header of a request, or null when there is none.
+        /// </summary>
+        /// <remarks>
+        /// Separate from <see cref="AllowOriginHeader"/> because the response writers only receive a
+        /// stream; the origin has to be carried down from whoever parsed the request. A response
+        /// written without it emits no allow-origin header at all, which fails closed.
+        /// </remarks>
+        static string OriginOf(McpHttpRequest request)
+            => request?.Headers != null && request.Headers.TryGetValue("Origin", out string origin)
+                ? origin
+                : null;
+
+        /// <summary>
+        /// Loopback address for the native listener.
+        /// </summary>
+        /// <remarks>
+        /// Use an authenticated TLS gateway for access from outside this host.
+        /// </remarks>
+        public static System.Net.IPAddress BindAddress { get; set; } = System.Net.IPAddress.Loopback;
+
         private const int MaxHeaderBytes = 32 * 1024;
-        private const string SupportedMcpProtocolVersion = "2025-11-25";
+        private const int MaxBodyBytes = 4 * 1024 * 1024;
+        private static readonly TimeSpan ReadRequestDeadline = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan WriteResponseDeadline = TimeSpan.FromSeconds(30);
+        private const string SupportedMcpProtocolVersion = MCPToolHandler.LatestMcpProtocolVersion;
 
         private TcpListener _listener;
         private CancellationTokenSource _cancellationTokenSource;
-        private readonly MCPToolHandler _mcpHandler;
+        private readonly LiveLinkMcpProtocolAdapter _mcpHandler;
         private readonly int _port;
 
         /// <summary>
@@ -163,6 +251,18 @@ namespace LiveLink
         /// returns an async enumerable of JSON-encoded AgentResponseUpdate objects.
         /// </summary>
         public Func<string, CancellationToken, IAsyncEnumerable<string>> ChatStreamHandler { get; set; }
+
+        /// <summary>
+        /// When <c>true</c>, every MCP request and response body is written to the Unity log.
+        /// Mirrors <c>LiveLinkManager.DebugLogging</c> and defaults to <c>false</c>.
+        /// </summary>
+        /// <remarks>
+        /// Tool arguments and tool results can contain user data, so the payloads are never
+        /// logged unless this is switched on explicitly. Logging them unconditionally also
+        /// costs a full string copy per call on the request path.
+        /// </remarks>
+        public bool DebugLogging { get; set; }
+
         private bool _isRunning;
         private readonly Dictionary<string, MCPSession> _sessions = new Dictionary<string, MCPSession>();
         private readonly object _sessionsLock = new object();
@@ -173,9 +273,19 @@ namespace LiveLink
         public int Port => _port;
         public int ClientCount { get { lock (_sessionsLock) { return _sessions.Count; } } }
 
-        public MCPHttpServer(MCPToolHandler mcpHandler, int port = 8081)
+        public MCPHttpServer(LiveLinkMcpProtocolAdapter mcpHandler, int port = 8081)
         {
             _mcpHandler = mcpHandler;
+            _port = port;
+        }
+
+        /// <summary>Compatibility constructor that wraps the legacy kernel in the new runtime.</summary>
+        public MCPHttpServer(MCPToolHandler legacyHandler, int port = 8081)
+        {
+            // Compatibility construction must retain the manager's full external host policy,
+            // not create a subset runtime that accidentally restores built-in mutations.
+            if (legacyHandler == null) throw new ArgumentNullException(nameof(legacyHandler));
+            _mcpHandler = legacyHandler.Manager.GetHttpMcpProtocolAdapter();
             _port = port;
         }
 
@@ -188,7 +298,10 @@ namespace LiveLink
 
             try
             {
-                _listener = new TcpListener(IPAddress.Any, _port);
+                IPAddress address = BindAddress;
+                if (address == null || !IPAddress.IsLoopback(address))
+                    throw new InvalidOperationException("MCP listens on loopback only; use an authenticated gateway for network access.");
+                _listener = new TcpListener(address, _port);
                 _listener.Start();
                 _isRunning = true;
 
@@ -263,7 +376,7 @@ namespace LiveLink
                         break;
                     }
 
-                    Debug.LogError($"[LiveLink-MCP] Error accepting client: {ex.Message}");
+                    MainThreadDispatcher.LogErrorSafe($"[LiveLink-MCP] Error accepting client: {ex.Message}");
                 }
             }
         }
@@ -276,17 +389,40 @@ namespace LiveLink
             try
             {
                 client.NoDelay = true;
+                client.ReceiveTimeout = (int)ReadRequestDeadline.TotalMilliseconds;
+                client.SendTimeout = (int)WriteResponseDeadline.TotalMilliseconds;
                 stream = client.GetStream();
 
-                var request = await ReadHttpRequestAsync(stream);
+                McpHttpRequest request;
+                using (var readDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                {
+                    // Bound the complete raw header/body read. Each response write has its own
+                    // deadline below, so a stalled peer cannot hold a Unity worker indefinitely.
+                    readDeadline.CancelAfter(ReadRequestDeadline);
+                    request = await ReadHttpRequestAsync(stream, readDeadline.Token).ConfigureAwait(false);
+                }
                 if (request == null)
                 {
                     return;
                 }
 
+                string origin = OriginOf(request);
+                if (!IsOriginAllowed(origin))
+                {
+                    // DNS-rebinding protection applies whether or not a response is readable by
+                    // browser script. Omitting CORS headers alone is not request authorization.
+                    await WriteHttpResponseAsync(
+                        stream,
+                        403,
+                        "application/json",
+                        JsonConvert.SerializeObject(new { error = "Browser Origin is not allowed." }),
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+
                 if (request.Method == "OPTIONS")
                 {
-                    await WriteHttpResponseAsync(stream, 204);
+                    await WriteHttpResponseAsync(stream, 204, requestOrigin: origin);
                     return;
                 }
 
@@ -300,13 +436,13 @@ namespace LiveLink
                         }
                         else if (request.Method == "GET")
                         {
-                            await WriteSseHeadersAsync(stream);
+                            await WriteSseHeadersAsync(stream, origin);
                             keepConnectionOpen = true;
-                            await HandleSSEConnectionAsync(new McpSseConnection(client, stream), cancellationToken, false);
+                            await HandleSSEConnectionAsync(new McpSseConnection(client, stream, cancellationToken), cancellationToken, false);
                         }
                         else
                         {
-                            await WriteHttpResponseAsync(stream, 405);
+                            await WriteHttpResponseAsync(stream, 405, requestOrigin: origin);
                         }
                         break;
 
@@ -314,13 +450,13 @@ namespace LiveLink
                     case "/sse/":
                         if (request.Method == "GET")
                         {
-                            await WriteSseHeadersAsync(stream);
+                            await WriteSseHeadersAsync(stream, origin);
                             keepConnectionOpen = true;
-                            await HandleSSEConnectionAsync(new McpSseConnection(client, stream), cancellationToken, true);
+                            await HandleSSEConnectionAsync(new McpSseConnection(client, stream, cancellationToken), cancellationToken, true);
                         }
                         else
                         {
-                            await WriteHttpResponseAsync(stream, 405);
+                            await WriteHttpResponseAsync(stream, 405, requestOrigin: origin);
                         }
                         break;
 
@@ -336,12 +472,14 @@ namespace LiveLink
                                 protocol = "MCP",
                                 version = "1.0",
                                 transport = "HTTP+SSE"
-                            }));
+                            }),
+                            requestOrigin: origin);
                         break;
 
                     case "/chat":
                     case "/chat/":
-                        await WriteHttpResponseAsync(stream, 200, "text/html; charset=utf-8", GetChatHtml());
+                        await WriteHttpResponseAsync(
+                            stream, 200, "text/html; charset=utf-8", GetChatHtml(), requestOrigin: origin);
                         break;
 
                     case "/chat/api":
@@ -353,23 +491,48 @@ namespace LiveLink
                         }
                         else
                         {
-                            await WriteHttpResponseAsync(stream, 405);
+                            await WriteHttpResponseAsync(stream, 405, requestOrigin: origin);
                         }
                         break;
 
                     default:
-                        await WriteHttpResponseAsync(stream, 404);
+                        await WriteHttpResponseAsync(stream, 404, requestOrigin: origin);
                         break;
                 }
             }
-            catch (Exception ex)
+            catch (McpHttpRequestException ex)
             {
-                Debug.LogError($"[LiveLink-MCP] Error handling request: {ex.Message}");
                 if (!keepConnectionOpen && stream != null && stream.CanWrite)
                 {
                     try
                     {
-                        await WriteHttpResponseAsync(stream, 500);
+                        await WriteHttpResponseAsync(
+                            stream, ex.StatusCode, "text/plain; charset=utf-8", ex.Message,
+                            cancellationToken: cancellationToken).ConfigureAwait(false);
+                    }
+                    catch { }
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                if (!keepConnectionOpen && stream != null && stream.CanWrite)
+                {
+                    try { await WriteHttpResponseAsync(stream, 408, cancellationToken: cancellationToken); }
+                    catch { }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Server shutdown.
+            }
+            catch (Exception ex)
+            {
+                MainThreadDispatcher.LogErrorSafe($"[LiveLink-MCP] Error handling request: {ex.Message}");
+                if (!keepConnectionOpen && stream != null && stream.CanWrite)
+                {
+                    try
+                    {
+                        await WriteHttpResponseAsync(stream, 500, cancellationToken: cancellationToken);
                     }
                     catch { }
                 }
@@ -386,135 +549,261 @@ namespace LiveLink
 
         private async Task HandleMCPRequestAsync(McpHttpRequest request, NetworkStream stream)
         {
+            string origin = OriginOf(request);
             var mcpHeaders = new Dictionary<string, string>
             {
                 { "MCP-Protocol-Version", SupportedMcpProtocolVersion }
             };
 
+            MCPRequest mcpRequest = null;
             try
             {
-                string sessionId = null;
-                request.Query?.TryGetValue("sessionId", out sessionId);
-                LiveLinkToolConsumer consumer = ParseConsumer(request);
-                bool usesLegacySseSession = !string.IsNullOrEmpty(sessionId);
+                string legacySessionId = null;
+                request.Query?.TryGetValue("sessionId", out legacySessionId);
+                request.Headers.TryGetValue("MCP-Session-Id", out string streamableSessionId);
+                bool usesLegacySseSession = !string.IsNullOrEmpty(legacySessionId);
+                bool usesStreamableSession = !string.IsNullOrEmpty(streamableSessionId);
+                string sessionId = legacySessionId ?? streamableSessionId;
+
+                string requestBody = request.Body ?? string.Empty;
+                if (DebugLogging)
+                {
+                    MainThreadDispatcher.LogSafe($"[LiveLink-MCP] Received request (Session: {sessionId ?? "none"}): {requestBody}");
+                }
+
+                mcpRequest = PacketSerializer.ParseMCPRequest(requestBody);
+                if (mcpRequest == null || string.IsNullOrWhiteSpace(mcpRequest.Method))
+                {
+                    await WriteMcpErrorAsync(
+                        stream, null, -32700, "Parse error", 400, mcpHeaders, origin).ConfigureAwait(false);
+                    return;
+                }
+
+                if (usesLegacySseSession && usesStreamableSession && legacySessionId != streamableSessionId)
+                {
+                    await WriteMcpErrorAsync(
+                        stream, mcpRequest.Id, -32600, "Conflicting MCP session identifiers.",
+                        400, mcpHeaders, origin).ConfigureAwait(false);
+                    return;
+                }
 
                 MCPSession session = null;
-                if (usesLegacySseSession)
+                if (!string.IsNullOrEmpty(sessionId))
                 {
                     lock (_sessionsLock)
                     {
-                        if (_sessions.TryGetValue(sessionId, out session))
-                        {
-                            session.UpdateActivity();
-                        }
+                        _sessions.TryGetValue(sessionId, out session);
                     }
-                }
-
-                string requestBody = request.Body ?? string.Empty;
-                Debug.Log($"[LiveLink-MCP] Received request (Session: {sessionId ?? "none"}): {requestBody}");
-
-                var mcpRequest = PacketSerializer.ParseMCPRequest(requestBody);
-                if (mcpRequest == null)
-                {
-                    await WriteHttpResponseAsync(
-                        stream,
-                        400,
-                        "application/json",
-                        JsonConvert.SerializeObject(new
-                        {
-                            jsonrpc = "2.0",
-                            id = (object)null,
-                            error = new { code = -32700, message = "Parse error" }
-                        }),
-                        mcpHeaders);
-                    return;
+                    if (session == null)
+                    {
+                        await WriteMcpErrorAsync(
+                            stream, mcpRequest.Id, -32001, "MCP session was not found or has expired.",
+                            404, mcpHeaders, origin).ConfigureAwait(false);
+                        return;
+                    }
+                    lock (_sessionsLock)
+                    {
+                        session.UpdateActivity();
+                        if (!string.IsNullOrEmpty(session.ProtocolVersion))
+                            mcpHeaders["MCP-Protocol-Version"] = session.ProtocolVersion;
+                    }
+                    mcpHeaders["MCP-Session-Id"] = sessionId;
                 }
 
                 string method = mcpRequest.Method;
-                bool requiresSession = usesLegacySseSession && method != "initialize";
-                bool requiresInitialized = usesLegacySseSession && method != "initialize" && method != "notifications/initialized";
+                bool isInitialize = method == "initialize";
+                bool isInitializedNotification = method == "notifications/initialized";
 
-                if (requiresSession && session == null)
+                if (!isInitialize && session == null)
                 {
-                    await WriteHttpResponseAsync(
-                        stream,
-                        401,
-                        "application/json",
-                        JsonConvert.SerializeObject(new
-                        {
-                            jsonrpc = "2.0",
-                            id = mcpRequest.Id,
-                            error = new { code = -32001, message = "Session required. Connect to /sse first to obtain a sessionId." }
-                        }),
-                        mcpHeaders);
-                    Debug.LogWarning($"[LiveLink-MCP] Rejected request without valid session: {method}");
+                    await WriteMcpErrorAsync(
+                        stream, mcpRequest.Id, -32002,
+                        "Session not initialized. Send 'initialize' first and use the returned MCP-Session-Id.",
+                        403, mcpHeaders, origin).ConfigureAwait(false);
+                    MainThreadDispatcher.LogWarningSafe($"[LiveLink-MCP] Rejected request before initialize: {method}");
                     return;
                 }
 
-                if (requiresInitialized && session != null && !session.IsInitialized)
+                if (isInitialize && session != null &&
+                    (usesStreamableSession || session.IsInitialized))
                 {
-                    await WriteHttpResponseAsync(
-                        stream,
-                        403,
-                        "application/json",
-                        JsonConvert.SerializeObject(new
-                        {
-                            jsonrpc = "2.0",
-                            id = mcpRequest.Id,
-                            error = new { code = -32002, message = "Session not initialized. Send 'initialize' method first." }
-                        }),
-                        mcpHeaders);
-                    Debug.LogWarning($"[LiveLink-MCP] Rejected request on uninitialized session: {method}");
+                    await WriteMcpErrorAsync(
+                        stream, mcpRequest.Id, -32600, "MCP session is already initialized.",
+                        400, mcpHeaders, origin).ConfigureAwait(false);
                     return;
                 }
 
-                MCPResponse mcpResponse = null;
-                if (method == "initialize" || method == "notifications/initialized")
+                if (!TryValidateProtocolVersion(
+                    request, isInitialize, usesLegacySseSession, session, out string protocolError))
                 {
-                    try
+                    await WriteMcpErrorAsync(
+                        stream, mcpRequest.Id, -32602, protocolError,
+                        400, mcpHeaders, origin).ConfigureAwait(false);
+                    return;
+                }
+
+                if (!isInitialize && !session.IsInitialized)
+                {
+                    await WriteMcpErrorAsync(
+                        stream, mcpRequest.Id, -32002, "Session not initialized. Send 'initialize' first.",
+                        403, mcpHeaders, origin).ConfigureAwait(false);
+                    return;
+                }
+
+                if (!isInitialize && !isInitializedNotification && method != "ping" &&
+                    !session.HasReceivedInitializedNotification)
+                {
+                    await WriteMcpErrorAsync(
+                        stream, mcpRequest.Id, -32002,
+                        "Session initialization is incomplete. Send 'notifications/initialized' before other requests.",
+                        403, mcpHeaders, origin).ConfigureAwait(false);
+                    return;
+                }
+
+                LiveLinkToolConsumer consumer = ParseConsumer(request, out CapabilityCallContext trustedContext);
+                MCPResponse mcpResponse;
+                try
+                {
+                    if (isInitialize || isInitializedNotification)
                     {
-                        using (LiveLinkMcpRequestContext.PushConsumer(consumer))
+                        using (LiveLinkMcpRequestContext.PushConsumer(consumer, trustedContext))
                         {
-                            mcpResponse = await _mcpHandler.HandleRequestAsync(mcpRequest);
+                            mcpResponse = await _mcpHandler.HandleRequestAsync(mcpRequest).ConfigureAwait(false);
                         }
-
-                        MarkSessionInitializedIfNeeded(method, mcpRequest, mcpResponse, session, sessionId);
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        Debug.LogError($"[LiveLink-MCP] Error processing request '{method}': {ex}");
-                        mcpResponse = new MCPResponse
+                        mcpResponse = await MainThreadDispatcher.ExecuteAsync(
+                            ct => ProcessRequestOnMainThreadAsync(mcpRequest, consumer, ct, trustedContext),
+                            _cancellationTokenSource.Token).ConfigureAwait(false);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MainThreadDispatcher.LogErrorSafe($"[LiveLink-MCP] Error processing request '{method}': {ex}");
+                    mcpResponse = new MCPResponse
+                    {
+                        Id = mcpRequest.Id,
+                        Error = new MCPError { Code = -32603, Message = $"Internal error: {ex.Message}" }
+                    };
+                }
+
+                if (isInitialize && mcpResponse != null && mcpResponse.Error == null)
+                {
+                    if (session == null)
+                    {
+                        sessionId = Guid.NewGuid().ToString("N");
+                        session = new MCPSession(sessionId, null);
+                        lock (_sessionsLock)
                         {
-                            Id = mcpRequest?.Id,
-                            Error = new MCPError { Code = -32603, Message = $"Internal error: {ex.Message}" }
-                        };
+                            _sessions.Add(sessionId, session);
+                        }
+                    }
+                    CompleteInitialization(mcpRequest, mcpResponse, session);
+                    mcpHeaders["MCP-Session-Id"] = sessionId;
+                    mcpHeaders["MCP-Protocol-Version"] = session.ProtocolVersion;
+                }
+                else if (isInitializedNotification && (mcpResponse == null || mcpResponse.Error == null))
+                {
+                    lock (_sessionsLock)
+                    {
+                        session.HasReceivedInitializedNotification = true;
+                        session.UpdateActivity();
                     }
                 }
-                else
-                {
-                    var tcs = new TaskCompletionSource<MCPResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
-                    MainThreadDispatcher.Enqueue(() =>
-                    {
-                        _ = ProcessRequestOnMainThreadAsync(method, mcpRequest, session, sessionId, consumer, tcs);
-                    });
-                    mcpResponse = await tcs.Task;
-                }
 
-                if (mcpResponse == null)
+                if (mcpRequest.Id == null || mcpResponse == null)
                 {
-                    await WriteHttpResponseAsync(stream, 204, headers: mcpHeaders);
+                    // Accepted JSON-RPC notifications never have a JSON-RPC response body.
+                    await WriteHttpResponseAsync(
+                        stream, 202, headers: mcpHeaders, requestOrigin: origin).ConfigureAwait(false);
                     return;
                 }
 
                 string responseBody = PacketSerializer.Serialize(mcpResponse);
-                await WriteHttpResponseAsync(stream, 200, "application/json", responseBody, mcpHeaders);
-                Debug.Log($"[LiveLink-MCP] Sent response: {responseBody}");
+                if (usesLegacySseSession && session?.SseConnection != null)
+                {
+                    // The legacy SSE transport returns JSON-RPC responses on the enduring SSE
+                    // connection, not on the POST body's channel (202 acknowledges the POST only).
+                    await SendSSEEventAsync(session.SseConnection, "message", responseBody).ConfigureAwait(false);
+                    await WriteHttpResponseAsync(stream, 202, headers: mcpHeaders, requestOrigin: origin)
+                        .ConfigureAwait(false);
+                    return;
+                }
+                await WriteHttpResponseAsync(
+                    stream, 200, "application/json", responseBody, mcpHeaders, origin).ConfigureAwait(false);
+                if (DebugLogging)
+                {
+                    MainThreadDispatcher.LogSafe($"[LiveLink-MCP] Sent response: {responseBody}");
+                }
+            }
+            catch (OperationCanceledException) when (_cancellationTokenSource.IsCancellationRequested)
+            {
+                // Server shutdown; HandleClientAsync closes the socket.
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[LiveLink-MCP] Error handling MCP request: {ex.Message}");
-                await WriteHttpResponseAsync(stream, 500, headers: mcpHeaders);
+                MainThreadDispatcher.LogErrorSafe($"[LiveLink-MCP] Error handling MCP request: {ex.Message}");
+                await WriteHttpResponseAsync(stream, 500, headers: mcpHeaders, requestOrigin: origin).ConfigureAwait(false);
             }
+        }
+
+        private static bool TryValidateProtocolVersion(
+            McpHttpRequest request,
+            bool isInitialize,
+            bool usesLegacySseSession,
+            MCPSession session,
+            out string error)
+        {
+            error = null;
+            request.Headers.TryGetValue("MCP-Protocol-Version", out string suppliedVersion);
+            if (string.IsNullOrEmpty(suppliedVersion))
+            {
+                // Legacy SSE clients predate this header. For Streamable HTTP the MCP spec's
+                // backwards-compatible default is 2025-03-26, which must still agree with the
+                // version negotiated by initialize.
+                if (usesLegacySseSession)
+                    return true;
+                suppliedVersion = MCPToolHandler.LegacyDefaultMcpProtocolVersion;
+            }
+
+            if (!MCPToolHandler.IsSupportedMcpProtocolVersion(suppliedVersion))
+            {
+                error = "Unsupported MCP-Protocol-Version: " + suppliedVersion;
+                return false;
+            }
+
+            if (!isInitialize && !string.IsNullOrEmpty(session?.ProtocolVersion) &&
+                suppliedVersion != session.ProtocolVersion)
+            {
+                error = "MCP-Protocol-Version does not match the negotiated session version '" +
+                    session.ProtocolVersion + "'.";
+                return false;
+            }
+            return true;
+        }
+
+        private Task WriteMcpErrorAsync(
+            NetworkStream stream,
+            object id,
+            int code,
+            string message,
+            int httpStatus,
+            Dictionary<string, string> headers,
+            string origin)
+        {
+            return WriteHttpResponseAsync(
+                stream,
+                httpStatus,
+                "application/json",
+                JsonConvert.SerializeObject(new
+                {
+                    jsonrpc = "2.0",
+                    id = id,
+                    error = new { code = code, message = message }
+                }),
+                headers,
+                origin);
         }
 
         private async Task HandleSSEConnectionAsync(McpSseConnection connection, CancellationToken cancellationToken, bool emitLegacyEndpointEvent)
@@ -530,7 +819,7 @@ namespace LiveLink
                     _sessions[sessionId] = session;
                 }
 
-                Debug.Log($"[LiveLink-MCP] SSE client connected (Session: {sessionId})");
+                MainThreadDispatcher.LogSafe($"[LiveLink-MCP] SSE client connected (Session: {sessionId})");
 
                 if (emitLegacyEndpointEvent)
                 {
@@ -552,7 +841,7 @@ namespace LiveLink
             }
             catch (Exception ex)
             {
-                Debug.Log($"[LiveLink-MCP] SSE client disconnected (Session: {sessionId}): {ex.Message}");
+                MainThreadDispatcher.LogSafe($"[LiveLink-MCP] SSE client disconnected (Session: {sessionId}): {ex.Message}");
             }
             finally
             {
@@ -562,7 +851,7 @@ namespace LiveLink
                     {
                         _sessions.Remove(sessionId);
                     }
-                    Debug.Log($"[LiveLink-MCP] Session {sessionId} removed (SSE disconnected)");
+                    MainThreadDispatcher.LogSafe($"[LiveLink-MCP] Session {sessionId} removed (SSE disconnected)");
                 }
 
                 connection.Close();
@@ -598,7 +887,7 @@ namespace LiveLink
 
                     if (expiredSessions.Count > 0)
                     {
-                        Debug.Log($"[LiveLink-MCP] Cleaned up {expiredSessions.Count} expired session(s)");
+                        MainThreadDispatcher.LogSafe($"[LiveLink-MCP] Cleaned up {expiredSessions.Count} expired session(s)");
                     }
                 }
                 catch (TaskCanceledException)
@@ -607,7 +896,7 @@ namespace LiveLink
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogError($"[LiveLink-MCP] Error in session cleanup loop: {ex.Message}");
+                    MainThreadDispatcher.LogErrorSafe($"[LiveLink-MCP] Error in session cleanup loop: {ex.Message}");
                 }
             }
         }
@@ -620,7 +909,7 @@ namespace LiveLink
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[LiveLink-MCP] Failed to send SSE event: {ex.Message}");
+                MainThreadDispatcher.LogWarningSafe($"[LiveLink-MCP] Failed to send SSE event: {ex.Message}");
             }
         }
 
@@ -655,7 +944,8 @@ namespace LiveLink
             if (ChatStreamHandler == null)
             {
                 await WriteHttpResponseAsync(stream, 503, "application/json",
-                    JsonConvert.SerializeObject(new { error = "Chat handler not configured." }));
+                    JsonConvert.SerializeObject(new { error = "Chat handler not configured." }),
+                    requestOrigin: OriginOf(request));
                 return;
             }
 
@@ -667,13 +957,12 @@ namespace LiveLink
             headerBuilder.Append("Content-Type: text/event-stream\r\n");
             headerBuilder.Append("Cache-Control: no-cache\r\n");
             headerBuilder.Append("Connection: close\r\n");
-            headerBuilder.Append("Access-Control-Allow-Origin: *\r\n");
+            headerBuilder.Append(AllowOriginHeader(OriginOf(request)));
             headerBuilder.Append("Access-Control-Allow-Methods: POST, OPTIONS\r\n");
             headerBuilder.Append("Access-Control-Allow-Headers: Content-Type\r\n");
             headerBuilder.Append("\r\n");
             byte[] headerBytes = Encoding.ASCII.GetBytes(headerBuilder.ToString());
-            await stream.WriteAsync(headerBytes, 0, headerBytes.Length);
-            await stream.FlushAsync();
+            await WriteWithDeadlineAsync(stream, headerBytes, cancellationToken).ConfigureAwait(false);
 
             try
             {
@@ -682,8 +971,7 @@ namespace LiveLink
                     if (cancellationToken.IsCancellationRequested) break;
 
                     byte[] eventBytes = Encoding.UTF8.GetBytes($"data: {json}\n\n");
-                    await stream.WriteAsync(eventBytes, 0, eventBytes.Length, cancellationToken).ConfigureAwait(false);
-                    await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    await WriteWithDeadlineAsync(stream, eventBytes, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -692,15 +980,14 @@ namespace LiveLink
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[LiveLink-Chat] Stream error: {ex.Message}");
+                MainThreadDispatcher.LogErrorSafe($"[LiveLink-Chat] Stream error: {ex.Message}");
             }
             finally
             {
                 byte[] doneBytes = Encoding.UTF8.GetBytes("data: [DONE]\n\n");
                 try
                 {
-                    await stream.WriteAsync(doneBytes, 0, doneBytes.Length).ConfigureAwait(false);
-                    await stream.FlushAsync().ConfigureAwait(false);
+                    await WriteWithDeadlineAsync(stream, doneBytes, cancellationToken).ConfigureAwait(false);
                 }
                 catch { }
             }
@@ -861,82 +1148,101 @@ function escHtml(s) {
 </html>";
         }
 
-        private async Task ProcessRequestOnMainThreadAsync(
-            string method,
+        private async Task<MCPResponse> ProcessRequestOnMainThreadAsync(
             MCPRequest mcpRequest,
-            MCPSession session,
-            string sessionId,
             LiveLinkToolConsumer consumer,
-            TaskCompletionSource<MCPResponse> tcs)
+            CancellationToken cancellationToken,
+            CapabilityCallContext trustedContext)
         {
-            try
+            using (LiveLinkMcpRequestContext.PushConsumer(consumer, trustedContext))
             {
-                MCPResponse mcpResponse;
-                using (LiveLinkMcpRequestContext.PushConsumer(consumer))
-                {
-                    mcpResponse = await _mcpHandler.HandleRequestAsync(mcpRequest);
-                }
-
-                MarkSessionInitializedIfNeeded(method, mcpRequest, mcpResponse, session, sessionId);
-                tcs.TrySetResult(mcpResponse);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"[LiveLink-MCP] Error processing request '{method}': {ex}");
-                tcs.TrySetResult(new MCPResponse
-                {
-                    Id = mcpRequest?.Id,
-                    Error = new MCPError { Code = -32603, Message = $"Internal error: {ex.Message}" }
-                });
+                return await _mcpHandler.HandleRequestAsync(mcpRequest, cancellationToken).ConfigureAwait(true);
             }
         }
 
-        private void MarkSessionInitializedIfNeeded(
-            string method,
+        private void CompleteInitialization(
             MCPRequest mcpRequest,
             MCPResponse mcpResponse,
-            MCPSession session,
-            string sessionId)
+            MCPSession session)
         {
-            if (method != "initialize" || mcpResponse == null || mcpResponse.Error != null || session == null)
-            {
-                return;
-            }
+            JObject result = mcpResponse.Result as JObject ?? JObject.FromObject(mcpResponse.Result);
+            string negotiatedVersion = result?["protocolVersion"]?.ToString();
+            if (!MCPToolHandler.IsSupportedMcpProtocolVersion(negotiatedVersion))
+                negotiatedVersion = SupportedMcpProtocolVersion;
 
             lock (_sessionsLock)
             {
+                session.ProtocolVersion = negotiatedVersion;
                 session.IsInitialized = true;
+                session.HasReceivedInitializedNotification = false;
+                session.UpdateActivity();
                 if (mcpRequest.Params != null && mcpRequest.Params["clientInfo"] != null)
                 {
                     session.ClientInfo = mcpRequest.Params["clientInfo"] as JObject;
                 }
             }
 
-            Debug.Log($"[LiveLink-MCP] Session {sessionId} initialized");
+            MainThreadDispatcher.LogSafe($"[LiveLink-MCP] Session {session.SessionId} initialized ({negotiatedVersion})");
         }
 
-        private static LiveLinkToolConsumer ParseConsumer(McpHttpRequest request)
+        private LiveLinkToolConsumer ParseConsumer(McpHttpRequest request, out CapabilityCallContext context)
         {
-            if (request?.Headers == null)
+            context = null;
+            // Only the optional legacy LocalMcp client can know this unserialized per-process
+            // credential. X-LiveLink-Consumer itself is never accepted as an authority grant.
+            string expected = _mcpHandler.LocalMcpAgentCredential;
+            if (!string.IsNullOrEmpty(expected) && request?.Headers != null &&
+                request.Headers.TryGetValue("X-LiveLink-Agent-Credential", out string supplied) &&
+                string.Equals(expected, supplied, StringComparison.Ordinal))
             {
-                return LiveLinkToolConsumer.External;
-            }
+                // The per-process credential authenticates the local transport, not a user role.
+                // Detailed A2A identity flags are only read after this credential has matched.
+                request.Headers.TryGetValue("X-AIIA-Allow-Mutation", out string allowMutation);
+                if (!request.Headers.TryGetValue("X-AIIA-Origin", out string origin))
+                {
+                    bool allow = allowMutation == null || allowMutation == "true";
+                    context = CapabilityCallContext.CreateInProcess("embedded-agent-local-mcp", allow, allow);
+                    return LiveLinkToolConsumer.EmbeddedAgent;
+                }
 
-            if (!request.Headers.TryGetValue("X-LiveLink-Consumer", out string consumerValue))
-            {
-                return LiveLinkToolConsumer.External;
-            }
+                if (origin != "a2a" ||
+                    !TryDecodeMetadata(request, "X-AIIA-Principal", out string principal) ||
+                    !TryDecodeMetadata(request, "X-AIIA-Session-Id", out string session))
+                    return LiveLinkToolConsumer.External;
 
-            if (string.Equals(consumerValue, "embedded-agent", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(consumerValue, "embedded_agent", StringComparison.OrdinalIgnoreCase))
-            {
-                return LiveLinkToolConsumer.EmbeddedAgent;
+                bool isAuthenticated = !request.Headers.ContainsKey("X-AIIA-Anonymous");
+                bool allowEffects = isAuthenticated && allowMutation == "true";
+                context = new CapabilityCallContext
+                {
+                    Origin = CapabilityOrigin.A2A,
+                    PrincipalId = principal,
+                    SessionId = session,
+                    IsAuthenticated = isAuthenticated,
+                    AllowStateMutation = allowEffects,
+                    AllowExternalSideEffects = allowEffects
+                };
             }
-
             return LiveLinkToolConsumer.External;
         }
 
-        private async Task<McpHttpRequest> ReadHttpRequestAsync(NetworkStream stream)
+        private static bool TryDecodeMetadata(McpHttpRequest request, string header, out string value)
+        {
+            value = null;
+            if (!request.Headers.TryGetValue(header, out string encoded)) return false;
+            try
+            {
+                value = Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
+                return !string.IsNullOrWhiteSpace(value);
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+        }
+
+        private async Task<McpHttpRequest> ReadHttpRequestAsync(
+            NetworkStream stream,
+            CancellationToken cancellationToken)
         {
             using (var headerBuffer = new MemoryStream())
             {
@@ -944,7 +1250,8 @@ function escHtml(s) {
 
                 while (true)
                 {
-                    int read = await stream.ReadAsync(readBuffer, 0, readBuffer.Length);
+                    int read = await stream.ReadAsync(
+                        readBuffer, 0, readBuffer.Length, cancellationToken).ConfigureAwait(false);
                     if (read == 0)
                     {
                         if (headerBuffer.Length == 0)
@@ -952,7 +1259,8 @@ function escHtml(s) {
                             return null;
                         }
 
-                        throw new IOException("Connection closed before the HTTP request completed.");
+                        throw new McpHttpRequestException(
+                            400, "Connection closed before the HTTP request completed.");
                     }
 
                     headerBuffer.Write(readBuffer, 0, read);
@@ -960,65 +1268,87 @@ function escHtml(s) {
                     int headerEndIndex = FindHeaderEnd(headerBuffer.GetBuffer(), (int)headerBuffer.Length);
                     if (headerEndIndex >= 0)
                     {
-                        return await ParseHttpRequestAsync(stream, headerBuffer.ToArray(), headerEndIndex);
+                        if (headerEndIndex + 4 > MaxHeaderBytes)
+                        {
+                            throw new McpHttpRequestException(
+                                431, "HTTP headers exceeded the allowed limit.");
+                        }
+                        return await ParseHttpRequestAsync(
+                            stream, headerBuffer.ToArray(), headerEndIndex, cancellationToken).ConfigureAwait(false);
                     }
 
                     if (headerBuffer.Length > MaxHeaderBytes)
                     {
-                        throw new InvalidDataException("HTTP headers exceeded the allowed limit.");
+                        throw new McpHttpRequestException(
+                            431, "HTTP headers exceeded the allowed limit.");
                     }
                 }
             }
         }
 
-        private async Task<McpHttpRequest> ParseHttpRequestAsync(NetworkStream stream, byte[] requestBytes, int headerEndIndex)
+        private async Task<McpHttpRequest> ParseHttpRequestAsync(
+            NetworkStream stream,
+            byte[] requestBytes,
+            int headerEndIndex,
+            CancellationToken cancellationToken)
         {
             string headerText = Encoding.ASCII.GetString(requestBytes, 0, headerEndIndex);
             string[] headerLines = headerText.Split(new[] { "\r\n" }, StringSplitOptions.None);
             if (headerLines.Length == 0)
             {
-                throw new InvalidDataException("HTTP request line was missing.");
+                throw new McpHttpRequestException(400, "HTTP request line was missing.");
             }
 
-            string[] requestLineParts = headerLines[0].Split(' ');
-            if (requestLineParts.Length < 2)
+            string[] requestLineParts = headerLines[0].Split(
+                new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (requestLineParts.Length != 3 || !IsHttpToken(requestLineParts[0]) ||
+                requestLineParts[2] != "HTTP/1.1" && requestLineParts[2] != "HTTP/1.0")
             {
-                throw new InvalidDataException("HTTP request line was invalid.");
+                throw new McpHttpRequestException(400, "HTTP request line was invalid.");
             }
 
-            string method = requestLineParts[0].Trim().ToUpperInvariant();
-            string requestTarget = requestLineParts[1].Trim();
+            string method = requestLineParts[0].ToUpperInvariant();
+            string requestTarget = requestLineParts[1];
 
             var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 1; i < headerLines.Length; i++)
             {
                 string line = headerLines[i];
-                if (string.IsNullOrEmpty(line))
-                {
-                    continue;
-                }
-
                 int separatorIndex = line.IndexOf(':');
                 if (separatorIndex <= 0)
                 {
-                    continue;
+                    // Do not silently ignore folded or malformed security-relevant headers.
+                    throw new McpHttpRequestException(400, "HTTP header was malformed.");
                 }
 
-                string name = line.Substring(0, separatorIndex).Trim();
+                string name = line.Substring(0, separatorIndex);
                 string value = line.Substring(separatorIndex + 1).Trim();
-                headers[name] = value;
+                if (!IsHttpToken(name) || ContainsInvalidHeaderValueCharacter(value) ||
+                    headers.ContainsKey(name))
+                {
+                    throw new McpHttpRequestException(400, "HTTP header was malformed or duplicated.");
+                }
+                headers.Add(name, value);
+            }
+
+            bool hasTransferEncoding = headers.TryGetValue("Transfer-Encoding", out string transferEncoding);
+            if (hasTransferEncoding)
+            {
+                if (headers.ContainsKey("Content-Length"))
+                    throw new McpHttpRequestException(
+                        400, "Content-Length cannot be combined with Transfer-Encoding.");
+                throw new McpHttpRequestException(
+                    400, "Transfer-Encoding is not supported; send a bounded Content-Length body.");
             }
 
             int contentLength = 0;
             if (headers.TryGetValue("Content-Length", out string contentLengthValue))
             {
-                int.TryParse(contentLengthValue, out contentLength);
-            }
-
-            if (headers.TryGetValue("Transfer-Encoding", out string transferEncoding) &&
-                transferEncoding.IndexOf("chunked", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                throw new NotSupportedException("Chunked transfer encoding is not supported by this transport.");
+                if (!int.TryParse(contentLengthValue, out contentLength) || contentLength < 0)
+                    throw new McpHttpRequestException(400, "Invalid HTTP Content-Length.");
+                if (contentLength > MaxBodyBytes)
+                    throw new McpHttpRequestException(
+                        413, "HTTP request body exceeded the allowed limit.");
             }
 
             int bodyStartIndex = headerEndIndex + 4;
@@ -1037,17 +1367,25 @@ function escHtml(s) {
                 int totalBodyBytes = copyLength;
                 while (totalBodyBytes < contentLength)
                 {
-                    int read = await stream.ReadAsync(bodyBytes, totalBodyBytes, contentLength - totalBodyBytes);
+                    int read = await stream.ReadAsync(
+                        bodyBytes, totalBodyBytes, contentLength - totalBodyBytes,
+                        cancellationToken).ConfigureAwait(false);
                     if (read == 0)
                     {
-                        throw new IOException("Connection closed while reading the HTTP request body.");
+                        throw new McpHttpRequestException(
+                            400, "Connection closed while reading the HTTP request body.");
                     }
 
                     totalBodyBytes += read;
                 }
             }
 
-            Uri requestUri = CreateRequestUri(requestTarget);
+            Uri requestUri;
+            try { requestUri = CreateRequestUri(requestTarget); }
+            catch (UriFormatException)
+            {
+                throw new McpHttpRequestException(400, "HTTP request target was invalid.");
+            }
             string body = bodyBytes.Length > 0 ? Encoding.UTF8.GetString(bodyBytes) : string.Empty;
 
             return new McpHttpRequest(
@@ -1056,6 +1394,30 @@ function escHtml(s) {
                 headers,
                 ParseQueryString(requestUri.Query),
                 body);
+        }
+
+        private static bool IsHttpToken(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            const string separators = "()<>@,;:\\\"/[]?={} \t";
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (c <= 32 || c >= 127 || separators.IndexOf(c) >= 0)
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool ContainsInvalidHeaderValueCharacter(string value)
+        {
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (c < 32 && c != '\t' || c == 127)
+                    return true;
+            }
+            return false;
         }
 
         private static int FindHeaderEnd(byte[] buffer, int length)
@@ -1143,7 +1505,9 @@ function escHtml(s) {
             int statusCode,
             string contentType = null,
             string body = "",
-            Dictionary<string, string> headers = null)
+            Dictionary<string, string> headers = null,
+            string requestOrigin = null,
+            CancellationToken cancellationToken = default(CancellationToken))
         {
             byte[] bodyBytes = string.IsNullOrEmpty(body)
                 ? Array.Empty<byte>()
@@ -1156,9 +1520,11 @@ function escHtml(s) {
                 .Append(GetStatusDescription(statusCode))
                 .Append("\r\n");
             builder.Append("Server: UnityLiveLinkMCP\r\n");
-            builder.Append("Access-Control-Allow-Origin: *\r\n");
+            builder.Append(AllowOriginHeader(requestOrigin));
             builder.Append("Access-Control-Allow-Methods: POST, GET, OPTIONS\r\n");
-            builder.Append("Access-Control-Allow-Headers: Content-Type, Accept, Origin, MCP-Protocol-Version, MCP-Session-Id, Last-Event-ID, X-LiveLink-Consumer\r\n");
+            builder.Append("Access-Control-Allow-Headers: Content-Type, Accept, Origin, MCP-Protocol-Version, MCP-Session-Id, Last-Event-ID, X-LiveLink-Consumer, X-LiveLink-Agent-Credential\r\n");
+            if (!string.IsNullOrEmpty(AllowOriginHeader(requestOrigin)))
+                builder.Append("Access-Control-Expose-Headers: MCP-Session-Id, MCP-Protocol-Version\r\n");
 
             if (!string.IsNullOrEmpty(contentType))
             {
@@ -1178,17 +1544,15 @@ function escHtml(s) {
             builder.Append("\r\n");
 
             byte[] headerBytes = Encoding.ASCII.GetBytes(builder.ToString());
-            await stream.WriteAsync(headerBytes, 0, headerBytes.Length);
+            await WriteWithDeadlineAsync(stream, headerBytes, cancellationToken).ConfigureAwait(false);
 
             if (bodyBytes.Length > 0)
             {
-                await stream.WriteAsync(bodyBytes, 0, bodyBytes.Length);
+                await WriteWithDeadlineAsync(stream, bodyBytes, cancellationToken).ConfigureAwait(false);
             }
-
-            await stream.FlushAsync();
         }
 
-        private async Task WriteSseHeadersAsync(NetworkStream stream)
+        private async Task WriteSseHeadersAsync(NetworkStream stream, string requestOrigin = null)
         {
             var builder = new StringBuilder();
             builder.Append("HTTP/1.1 200 OK\r\n");
@@ -1196,14 +1560,32 @@ function escHtml(s) {
             builder.Append("Content-Type: text/event-stream\r\n");
             builder.Append("Cache-Control: no-cache\r\n");
             builder.Append("Connection: keep-alive\r\n");
-            builder.Append("Access-Control-Allow-Origin: *\r\n");
+            builder.Append(AllowOriginHeader(requestOrigin));
             builder.Append("Access-Control-Allow-Methods: POST, GET, OPTIONS\r\n");
-            builder.Append("Access-Control-Allow-Headers: Content-Type, Accept, Origin, MCP-Protocol-Version, MCP-Session-Id, Last-Event-ID, X-LiveLink-Consumer\r\n");
+            builder.Append("Access-Control-Allow-Headers: Content-Type, Accept, Origin, MCP-Protocol-Version, MCP-Session-Id, Last-Event-ID, X-LiveLink-Consumer, X-LiveLink-Agent-Credential\r\n");
+            if (!string.IsNullOrEmpty(AllowOriginHeader(requestOrigin)))
+                builder.Append("Access-Control-Expose-Headers: MCP-Session-Id, MCP-Protocol-Version\r\n");
             builder.Append("\r\n");
 
             byte[] headerBytes = Encoding.ASCII.GetBytes(builder.ToString());
-            await stream.WriteAsync(headerBytes, 0, headerBytes.Length);
-            await stream.FlushAsync();
+            await WriteWithDeadlineAsync(stream, headerBytes).ConfigureAwait(false);
+        }
+
+        private async Task WriteWithDeadlineAsync(
+            NetworkStream stream,
+            byte[] bytes,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            CancellationToken serverToken = _cancellationTokenSource != null
+                ? _cancellationTokenSource.Token
+                : CancellationToken.None;
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken, serverToken))
+            {
+                deadline.CancelAfter(WriteResponseDeadline);
+                await stream.WriteAsync(bytes, 0, bytes.Length, deadline.Token).ConfigureAwait(false);
+                await stream.FlushAsync(deadline.Token).ConfigureAwait(false);
+            }
         }
 
         private static string GetStatusDescription(int statusCode)
@@ -1212,10 +1594,18 @@ function escHtml(s) {
             {
                 case 200:
                     return "OK";
+                case 202:
+                    return "Accepted";
                 case 204:
                     return "No Content";
                 case 400:
                     return "Bad Request";
+                case 408:
+                    return "Request Timeout";
+                case 413:
+                    return "Payload Too Large";
+                case 431:
+                    return "Request Header Fields Too Large";
                 case 401:
                     return "Unauthorized";
                 case 403:
@@ -1226,6 +1616,8 @@ function escHtml(s) {
                     return "Method Not Allowed";
                 case 500:
                     return "Internal Server Error";
+                case 503:
+                    return "Service Unavailable";
                 default:
                     return "OK";
             }

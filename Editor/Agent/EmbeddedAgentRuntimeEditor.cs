@@ -18,10 +18,16 @@ namespace LiveLink.Agent.Editor
         private SerializedProperty _autoInitialize;
         private SerializedProperty _createSessionOnInitialize;
         private SerializedProperty _persistAcrossScenes;
+        private SerializedProperty _turnTimeoutSeconds;
         private SerializedProperty _onResponseReceived;
         private SerializedProperty _onError;
         private SerializedProperty _onStatusChanged;
         private SerializedProperty _onToolCall;
+        private SerializedProperty _onResponseDelta;
+        private SerializedProperty _onToolResult;
+        private SerializedProperty _onTurnEnded;
+        private SerializedProperty _onConnectionLost;
+        private SerializedProperty _onConnectionRestored;
 
         private void OnEnable()
         {
@@ -30,10 +36,16 @@ namespace LiveLink.Agent.Editor
             _autoInitialize = serializedObject.FindProperty("_autoInitialize");
             _createSessionOnInitialize = serializedObject.FindProperty("_createSessionOnInitialize");
             _persistAcrossScenes = serializedObject.FindProperty("_persistAcrossScenes");
+            _turnTimeoutSeconds = serializedObject.FindProperty("_turnTimeoutSeconds");
             _onResponseReceived = serializedObject.FindProperty("OnResponseReceived");
             _onError = serializedObject.FindProperty("OnError");
             _onStatusChanged = serializedObject.FindProperty("OnStatusChanged");
             _onToolCall = serializedObject.FindProperty("OnToolCall");
+            _onResponseDelta = serializedObject.FindProperty("OnResponseDelta");
+            _onToolResult = serializedObject.FindProperty("OnToolResult");
+            _onTurnEnded = serializedObject.FindProperty("OnTurnEnded");
+            _onConnectionLost = serializedObject.FindProperty("OnConnectionLost");
+            _onConnectionRestored = serializedObject.FindProperty("OnConnectionRestored");
         }
 
         public override void OnInspectorGUI()
@@ -50,12 +62,18 @@ namespace LiveLink.Agent.Editor
             EditorGUILayout.PropertyField(_autoInitialize);
             EditorGUILayout.PropertyField(_createSessionOnInitialize);
             EditorGUILayout.PropertyField(_persistAcrossScenes);
+            EditorGUILayout.PropertyField(_turnTimeoutSeconds);
 
             EditorGUILayout.Space(8);
             EditorGUILayout.PropertyField(_onResponseReceived);
             EditorGUILayout.PropertyField(_onError);
             EditorGUILayout.PropertyField(_onStatusChanged);
             EditorGUILayout.PropertyField(_onToolCall);
+            EditorGUILayout.PropertyField(_onResponseDelta);
+            EditorGUILayout.PropertyField(_onToolResult);
+            EditorGUILayout.PropertyField(_onTurnEnded);
+            EditorGUILayout.PropertyField(_onConnectionLost);
+            EditorGUILayout.PropertyField(_onConnectionRestored);
 
             serializedObject.ApplyModifiedProperties();
 

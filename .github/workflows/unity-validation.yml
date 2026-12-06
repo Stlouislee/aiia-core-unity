@@ -1,0 +1,49 @@
+name: Unity 6000.2.14f1 Import and EditMode Validation
+
+# Import/EditMode and an optional Windows Mono Player build are not IL2CPP or device validation.
+# A self-hosted runner with a valid Unity license and the exact editor version is mandatory.
+on:
+  workflow_dispatch:
+    inputs:
+      unityPath:
+        description: Unity 6000.2.14f1 Unity.exe path on the runner
+        required: true
+        default: C:\Program Files\Unity\Hub\Editor\6000.2.14f1\Editor\Unity.exe
+      buildWindowsMono:
+        description: Also execute a real Windows Mono Player build (not IL2CPP)
+        required: true
+        type: boolean
+        default: false
+
+jobs:
+  package-validation:
+    runs-on: [self-hosted, Windows]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact-version import, generation and non-zero EditMode tests
+        shell: pwsh
+        env:
+          AIIA_UNITY_PATH: ${{ inputs.unityPath }}
+          AIIA_BUILD_WINDOWS_MONO: ${{ inputs.buildWindowsMono }}
+        run: |
+          $arguments = @(
+            '-File', './Scripts~/Validate-Unity.ps1',
+            '-UnityPath', $env:AIIA_UNITY_PATH,
+            '-ProjectPath', (Join-Path $env:RUNNER_TEMP 'aiia-unity-validation'),
+            '-RunEditModeTests'
+          )
+          if ($env:AIIA_BUILD_WINDOWS_MONO -eq 'true') { $arguments += '-BuildWindows' }
+          & pwsh -NoProfile @arguments
+          exit $LASTEXITCODE
+      - name: Upload Unity validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-6000.2.14f1-import-editmode-evidence
+          path: |
+            ${{ runner.temp }}/aiia-unity-validation/*.log
+            ${{ runner.temp }}/aiia-unity-validation/*-results.xml
+            ${{ runner.temp }}/aiia-unity-validation/*-status.json
+            ${{ runner.temp }}/aiia-unity-validation/Assets/LiveLink/Generated/*.manifest.json
+          if-no-files-found: error
