@@ -109,17 +109,29 @@ namespace LiveLink.Agent.A2A
         };
 
         private const int MaxHeaderBytes = 32 * 1024;
+        private const int MaxBodyBytes = 1024 * 1024;
+        private static readonly TimeSpan RequestReadTimeout = TimeSpan.FromSeconds(15);
 
         private readonly A2AHostConfig _config;
         private readonly Func<A2ARequestContext, CancellationToken, Task<string>> _handleRequestAsync;
+        private readonly Func<A2ARequestContext, CancellationToken, Task<A2ATurnResponse>> _handleTurnAsync;
         private readonly IA2AAuthenticator _authenticator;
         private readonly string _agentCardJson;
-        private readonly ConcurrentDictionary<string, string> _contextOwners =
-            new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, ContextOwnership> _contextOwners =
+            new ConcurrentDictionary<string, ContextOwnership>(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<string, HostedTask> _tasks =
             new ConcurrentDictionary<string, HostedTask>(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, string> _pendingFollowUps =
+            new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
 
-        private TcpListener _listener;
+        internal int PendingFollowUpCount => _pendingFollowUps.Count;
+        internal int TaskCount => _tasks.Count;
+        internal int ContextOwnerCount => _contextOwners.Count;
+        internal int RateLimitClientCount => _rateLimits.Count;
+
+        private readonly object _retentionSync = new object();
+        private const int MaxRateLimitClients = 4096;
+        private IA2AHostingTransport _transport;
         private CancellationTokenSource _cts;
         private bool _isRunning;
 
@@ -128,9 +140,7 @@ namespace LiveLink.Agent.A2A
             new ConcurrentDictionary<string, (DateTime, int)>();
 
         public bool IsRunning => _isRunning;
-        public int Port => _isRunning && _listener != null
-            ? ((IPEndPoint)_listener.LocalEndpoint).Port
-            : _config.Port;
+        public int Port => _transport != null ? _transport.Port : _config.Port;
 
         /// <summary>
         /// Creates a new A2A host server.
@@ -163,12 +173,16 @@ namespace LiveLink.Agent.A2A
         public A2AHostServer(
             A2AHostConfig config,
             Func<A2ARequestContext, CancellationToken, Task<string>> handleRequestAsync,
-            IA2AAuthenticator authenticator)
+            IA2AAuthenticator authenticator,
+            IA2AHostingTransport transport = null)
         {
+            _transport = transport;
             _config = config ?? throw new ArgumentNullException(nameof(config));
             _handleRequestAsync = handleRequestAsync ?? throw new ArgumentNullException(nameof(handleRequestAsync));
+            _handleTurnAsync = WrapLegacyTurn(handleRequestAsync);
             _authenticator = authenticator ?? new SingleBearerAuthenticator(config.AuthToken);
-            _agentCardJson = A2AAgentCardBuilder.BuildCardJson(config, null);
+            bool requiresAuthentication = !(_authenticator is SingleBearerAuthenticator bearer && !bearer.RequiresToken);
+            _agentCardJson = A2AAgentCardBuilder.BuildCardJson(config, config.PublicUrl, requiresAuthentication);
         }
 
         private static Func<A2ARequestContext, CancellationToken, Task<string>> WrapLegacyHandler(
@@ -185,6 +199,31 @@ namespace LiveLink.Agent.A2A
             return (request, cancellationToken) => handler(request.Text, request.ContextId, cancellationToken);
         }
 
+        public A2AHostServer(
+            A2AHostConfig config,
+            Func<A2ARequestContext, CancellationToken, Task<A2ATurnResponse>> handleTurnAsync,
+            IA2AAuthenticator authenticator = null,
+            IA2AHostingTransport transport = null)
+        {
+            _transport = transport;
+            _config = config ?? throw new ArgumentNullException(nameof(config));
+            _handleTurnAsync = handleTurnAsync ?? throw new ArgumentNullException(nameof(handleTurnAsync));
+            _handleRequestAsync = async (request, token) => (await _handleTurnAsync(request, token).ConfigureAwait(false)).Text;
+            _authenticator = authenticator ?? new SingleBearerAuthenticator(config.AuthToken);
+            bool requiresAuthentication = !(_authenticator is SingleBearerAuthenticator bearer && !bearer.RequiresToken);
+            _agentCardJson = A2AAgentCardBuilder.BuildCardJson(config, config.PublicUrl, requiresAuthentication);
+        }
+
+        private static Func<A2ARequestContext, CancellationToken, Task<A2ATurnResponse>> WrapLegacyTurn(
+            Func<A2ARequestContext, CancellationToken, Task<string>> handler)
+        {
+            return async (request, token) => new A2ATurnResponse
+            {
+                Text = await handler(request, token).ConfigureAwait(false),
+                State = A2ATaskState.Completed
+            };
+        }
+
         public void Start()
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -199,19 +238,21 @@ namespace LiveLink.Agent.A2A
                 if (address == null || (!IPAddress.IsLoopback(address) &&
                     _authenticator is SingleBearerAuthenticator bearer && !bearer.RequiresToken))
                     throw new InvalidOperationException("Non-loopback A2A hosting requires authentication.");
-                _listener = new TcpListener(address, _config.Port);
-                _listener.Start();
-                _isRunning = true;
-
+                if (address != null && !IPAddress.IsLoopback(address) &&
+                    string.IsNullOrWhiteSpace(_config.PublicUrl))
+                    throw new InvalidOperationException("Non-loopback A2A hosting requires A2AHostConfig.PublicUrl.");
                 _cts = new CancellationTokenSource();
-                Task.Run(() => AcceptClientsAsync(_cts.Token));
-
-                Debug.Log($"[LiveLink-A2A] Host server started on port {_config.Port}");
+                _transport = _transport ?? new TcpA2AHostingTransport(address, _config.Port);
+                _transport.Start(HandleClientAsync, _cts.Token);
+                _isRunning = true;
+                Debug.Log($"[LiveLink-A2A] Host server started on port {_transport.Port}");
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[LiveLink-A2A] Failed to start host server: {ex.Message}");
                 _isRunning = false;
+                _cts?.Cancel();
+                _transport?.Stop();
+                Debug.LogError($"[LiveLink-A2A] Failed to start host server: {ex.Message}");
             }
 #endif
         }
@@ -229,7 +270,7 @@ namespace LiveLink.Agent.A2A
 
             try
             {
-                _listener?.Stop();
+                _transport?.Stop();
             }
             catch (Exception ex)
             {
@@ -245,30 +286,14 @@ namespace LiveLink.Agent.A2A
             foreach (KeyValuePair<string, HostedTask> pair in _tasks)
                 pair.Value.Cancellation.Dispose();
             _tasks.Clear();
+            _pendingFollowUps.Clear();
+            _contextOwners.Clear();
+            _rateLimits.Clear();
             _cts?.Dispose();
-            _listener = null;
+            _transport = null;
         }
 
         // ──────────────────────── Request handling ────────────────────────
-
-        private async Task AcceptClientsAsync(CancellationToken ct)
-        {
-            while (_isRunning && !ct.IsCancellationRequested)
-            {
-                try
-                {
-                    TcpClient client = await _listener.AcceptTcpClientAsync();
-                    _ = Task.Run(() => HandleClientAsync(client, ct));
-                }
-                catch (ObjectDisposedException) { break; }
-                catch (InvalidOperationException) { break; }
-                catch (Exception ex)
-                {
-                    if (!_isRunning) break;
-                    Debug.LogError($"[LiveLink-A2A] Error accepting client: {ex.Message}");
-                }
-            }
-        }
 
         private async Task HandleClientAsync(TcpClient client, CancellationToken ct)
         {
@@ -278,7 +303,7 @@ namespace LiveLink.Agent.A2A
                 client.NoDelay = true;
                 stream = client.GetStream();
 
-                A2AHttpRequest request = await ReadHttpRequestAsync(stream);
+                A2AHttpRequest request = await ReadRequestWithDeadlineAsync(client, stream, ct);
                 if (request == null) return;
 
                 // Every response written below this line — including the ones written from inside the
@@ -299,6 +324,8 @@ namespace LiveLink.Agent.A2A
                     return;
                 }
 
+                // Optional extension URIs may be ignored by this host. Required/version-specific
+                // extension registration and negotiation are deliberately outside the current subset.
                 IPAddress clientAddress = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
                 string clientIp = clientAddress?.ToString() ?? "unknown";
 
@@ -331,6 +358,13 @@ namespace LiveLink.Agent.A2A
 
                 // Route
                 await RouteRequestAsync(request, stream, ct);
+            }
+            catch (A2AHttpInputException error)
+            {
+                if (stream != null && stream.CanWrite)
+                {
+                    try { await WriteJsonResponseAsync(stream, error.StatusCode, new { error = error.Message }); } catch { }
+                }
             }
             catch (Exception ex)
             {
@@ -404,7 +438,7 @@ namespace LiveLink.Agent.A2A
                 return;
             }
 
-            if (rpcRequest == null || string.IsNullOrEmpty(rpcRequest.Method))
+            if (rpcRequest == null || string.IsNullOrEmpty(rpcRequest.Method) || rpcRequest.JsonRpc != "2.0")
             {
                 await WriteJsonRpcErrorResponseAsync(stream, rpcRequest?.Id, -32600, "Invalid Request: missing method");
                 return;
@@ -441,6 +475,23 @@ namespace LiveLink.Agent.A2A
                     await HandleCancelTaskAsync(rpcRequest, stream, principal);
                     break;
 
+                case "CreateTaskPushNotificationConfig":
+                case "GetTaskPushNotificationConfig":
+                case "ListTaskPushNotificationConfig":
+                case "DeleteTaskPushNotificationConfig":
+                    await WriteJsonRpcErrorResponseAsync(stream, rpcRequest.Id,
+                        A2AProtocol.UnsupportedPushNotificationsError,
+                        "Task push notifications are not supported by this host.");
+                    break;
+
+                case "ListTasks":
+                case "SubscribeToTask":
+                case "GetExtendedAgentCard":
+                    await WriteJsonRpcErrorResponseAsync(stream, rpcRequest.Id,
+                        A2AProtocol.UnsupportedOperationError,
+                        rpcRequest.Method + " is not implemented by this host.");
+                    break;
+
                 default:
                     await WriteJsonRpcErrorResponseAsync(stream, rpcRequest.Id, -32601,
                         $"Method not found: {rpcRequest.Method}");
@@ -470,6 +521,11 @@ namespace LiveLink.Agent.A2A
             }
 
             HostedTask task = prepared.Task;
+            if (prepared.IsReplay)
+            {
+                await WriteSendTaskSuccessAsync(stream, rpcRequest.Id, task);
+                return;
+            }
             if (task == null)
             {
                 try
@@ -484,23 +540,23 @@ namespace LiveLink.Agent.A2A
                 }
                 catch (OperationCanceledException)
                 {
-                    await WriteJsonRpcErrorResponseAsync(stream, rpcRequest.Id, -32000, "Agent request timed out");
+                    await WriteJsonRpcErrorResponseAsync(stream, rpcRequest.Id, A2AProtocol.InvalidAgentResponseError, "Agent request timed out");
                 }
                 catch (Exception ex)
                 {
-                    await WriteJsonRpcErrorResponseAsync(stream, rpcRequest.Id, -32000, "Agent error: " + ex.Message);
+                    await WriteJsonRpcErrorResponseAsync(stream, rpcRequest.Id, A2AProtocol.InvalidAgentResponseError, "Agent error: " + ex.Message);
                 }
                 return;
             }
 
             if (prepared.Configuration.ReturnImmediately)
             {
-                _ = ProcessTaskInBackgroundAsync(task);
+                _ = ProcessTaskInBackgroundAsync(task, prepared.Context);
                 await WriteSendTaskSuccessAsync(stream, rpcRequest.Id, task);
                 return;
             }
 
-            await ProcessTaskAsync(task);
+            await ProcessTaskAsync(task, prepared.Context);
             await WriteSendTaskSuccessAsync(stream, rpcRequest.Id, task);
         }
 
@@ -532,7 +588,7 @@ namespace LiveLink.Agent.A2A
                 return;
             }
 
-            await HandleStreamingRequestAsync(prepared, rpcRequest.Id, stream, ct);
+            await HandleStreamingRequestAsync(prepared, rpcRequest.Id, stream, ct, prepared.IsReplay);
         }
 
         /// <summary>
@@ -567,9 +623,9 @@ namespace LiveLink.Agent.A2A
                 error = "Invalid params: missing message";
                 return false;
             }
-            if (string.IsNullOrWhiteSpace(text))
+            if (message.Parts == null || message.Parts.Count == 0)
             {
-                error = "Message must contain at least one text part";
+                error = "Message must contain at least one content part";
                 return false;
             }
             error = null;
@@ -578,6 +634,10 @@ namespace LiveLink.Agent.A2A
 
         private static MessageSendConfiguration ExtractConfiguration(object @params)
         {
+            if (@params is MessageSendParams typed)
+                return typed.Configuration ?? new MessageSendConfiguration();
+            if (@params is MessageStreamParams typedStream)
+                return typedStream.Configuration ?? new MessageSendConfiguration();
             if (@params is JsonElement element
                 && element.ValueKind == JsonValueKind.Object
                 && element.TryGetProperty("configuration", out JsonElement configuration)
@@ -606,6 +666,7 @@ namespace LiveLink.Agent.A2A
                 ? message.ContextId.Trim()
                 : string.IsNullOrWhiteSpace(rpcRequest.ContextId) ? null : rpcRequest.ContextId.Trim();
             string suppliedTaskId = string.IsNullOrWhiteSpace(message.TaskId) ? null : message.TaskId.Trim();
+            PruneExpired(DateTimeOffset.UtcNow, createTask && suppliedTaskId == null);
 
             if (suppliedTaskId != null)
             {
@@ -624,9 +685,43 @@ namespace LiveLink.Agent.A2A
                     return false;
                 }
 
-                errorCode = A2AProtocol.UnsupportedOperationError;
-                errorMessage = "Follow-up messages to an existing task are not supported by this host.";
-                return false;
+                message.ContextId = existing.ContextId;
+                message.TaskId = existing.Id;
+                lock (existing.Sync)
+                {
+                    if (!_tasks.TryGetValue(suppliedTaskId, out HostedTask registered)
+                        || !ReferenceEquals(registered, existing))
+                    {
+                        errorCode = A2AProtocol.TaskNotFoundError;
+                        errorMessage = "Task not found.";
+                        return false;
+                    }
+                    // Admission and history are atomic per task. A follow-up accepted while the
+                    // current turn is active cannot be overwritten or dropped by its completion.
+                    if (IsTerminal(existing.Status.State))
+                    {
+                        errorCode = A2AProtocol.TaskNotCancelableError;
+                        errorMessage = "The referenced task is already in a terminal state.";
+                        return false;
+                    }
+                    string pendingKey = existing.Id + "|" + message.MessageId;
+                    if (!_pendingFollowUps.TryAdd(pendingKey, message.MessageId))
+                    {
+                        prepared = new PreparedRequest(
+                            new A2ARequestContext(principal, existing.ContextId, suppliedTaskId, message.MessageId, userText, message.Parts),
+                            ExtractConfiguration(rpcRequest.Params), existing, true);
+                        prepared.IsReplay = true;
+                        return true;
+                    }
+                    AddHistory(existing, message);
+                    existing.PendingFollowUps++;
+                    existing.LastActivityUtc = DateTimeOffset.UtcNow;
+                }
+                prepared = new PreparedRequest(
+                    new A2ARequestContext(principal, existing.ContextId, suppliedTaskId, message.MessageId, userText, message.Parts),
+                    ExtractConfiguration(rpcRequest.Params), existing, true);
+                TouchContext(existing.ContextId, principal.Id);
+                return true;
             }
 
             string contextId = suppliedContext;
@@ -638,30 +733,136 @@ namespace LiveLink.Agent.A2A
                 contextId = "message:" + messageId;
             }
 
-            string owner = _contextOwners.GetOrAdd(contextId, principal.Id);
-            if (!string.Equals(owner, principal.Id, StringComparison.Ordinal))
-            {
-                errorMessage = "The contextId is already bound to a different authenticated principal.";
-                return false;
-            }
+            if (!TryBindContext(contextId, principal.Id, out errorMessage)) return false;
 
             MessageSendConfiguration configuration = ExtractConfiguration(rpcRequest.Params);
             HostedTask task = null;
             string taskId = null;
             if (createTask)
             {
-                // Task ids are generated by the server. A client supplied taskId must reference an existing task.
-                do { taskId = "task:" + Guid.NewGuid().ToString("N"); }
-                while (_tasks.ContainsKey(taskId));
-                task = new HostedTask(taskId, contextId, principal, message, _cts?.Token ?? CancellationToken.None);
-                if (!_tasks.TryAdd(taskId, task))
-                    throw new InvalidOperationException("Failed to reserve a unique A2A task id.");
+                lock (_retentionSync)
+                {
+                    if (_tasks.Count > 0 && _config.MaxTasks > 0 && _tasks.Count >= _config.MaxTasks)
+                    {
+                        errorCode = A2AProtocol.UnsupportedOperationError;
+                        errorMessage = "The active A2A task capacity is exhausted; retry after retained tasks expire.";
+                        return false;
+                    }
+                    // Task ids are generated by the server. A client supplied taskId must reference an existing task.
+                    do { taskId = "task:" + Guid.NewGuid().ToString("N"); }
+                    while (_tasks.ContainsKey(taskId));
+                    task = new HostedTask(taskId, contextId, principal, message, _cts?.Token ?? CancellationToken.None);
+                    if (!_tasks.TryAdd(taskId, task))
+                        throw new InvalidOperationException("Failed to reserve a unique A2A task id.");
+                }
             }
 
             var requestContext = new A2ARequestContext(
                 principal, contextId, taskId, message.MessageId, userText);
             prepared = new PreparedRequest(requestContext, configuration, task);
             return true;
+        }
+
+        private bool TryBindContext(string contextId, string principalId, out string error)
+        {
+            lock (_retentionSync)
+            {
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                if (_contextOwners.TryGetValue(contextId, out ContextOwnership existing))
+                {
+                    if (!string.Equals(existing.PrincipalId, principalId, StringComparison.Ordinal))
+                    {
+                        error = "The contextId is already bound to a different authenticated principal.";
+                        return false;
+                    }
+                    existing.LastActivityUtc = now;
+                    error = null;
+                    return true;
+                }
+                if (_config.MaxContexts > 0 && _contextOwners.Count >= _config.MaxContexts)
+                {
+                    error = "The A2A context capacity is exhausted; retry after retained contexts expire.";
+                    return false;
+                }
+                var owner = new ContextOwnership { PrincipalId = principalId, LastActivityUtc = now };
+                if (!_contextOwners.TryAdd(contextId, owner) &&
+                    !string.Equals(_contextOwners[contextId].PrincipalId, principalId, StringComparison.Ordinal))
+                {
+                    error = "The contextId is already bound to a different authenticated principal.";
+                    return false;
+                }
+                _contextOwners[contextId].LastActivityUtc = now;
+                error = null;
+                return true;
+            }
+        }
+
+        private void TouchContext(string contextId, string principalId)
+        {
+            lock (_retentionSync)
+            {
+                if (_contextOwners.TryGetValue(contextId, out ContextOwnership owner)
+                    && string.Equals(owner.PrincipalId, principalId, StringComparison.Ordinal))
+                    owner.LastActivityUtc = DateTimeOffset.UtcNow;
+            }
+        }
+
+        private void AddHistory(HostedTask task, A2AMessage message)
+        {
+            task.History.Add(message);
+            if (_config.MaxTaskHistory > 0 && task.History.Count > _config.MaxTaskHistory)
+                task.History.RemoveRange(0, task.History.Count - _config.MaxTaskHistory);
+        }
+
+        private void AddArtifacts(HostedTask task, IEnumerable<A2AArtifact> artifacts)
+        {
+            task.Artifacts.AddRange(artifacts);
+            if (_config.MaxTaskArtifacts > 0 && task.Artifacts.Count > _config.MaxTaskArtifacts)
+                task.Artifacts.RemoveRange(0, task.Artifacts.Count - _config.MaxTaskArtifacts);
+        }
+
+        private bool IsRetentionExpired(DateTimeOffset timestamp, DateTimeOffset utcNow)
+        {
+            return _config.TaskRetentionSeconds > 0 &&
+                utcNow - timestamp >= TimeSpan.FromSeconds(_config.TaskRetentionSeconds);
+        }
+
+        internal void PruneExpired(DateTimeOffset utcNow, bool makeTaskRoom = false)
+        {
+            var removedTasks = new List<HostedTask>();
+            lock (_retentionSync)
+            {
+                foreach (KeyValuePair<string, HostedTask> pair in _tasks)
+                {
+                    bool remove;
+                    lock (pair.Value.Sync)
+                    {
+                        bool idle = pair.Value.RunLock.CurrentCount > 0 && pair.Value.PendingFollowUps == 0;
+                        bool overCapacity = _config.MaxTasks > 0 && IsTerminal(pair.Value.Status.State)
+                            && (makeTaskRoom ? _tasks.Count >= _config.MaxTasks : _tasks.Count > _config.MaxTasks);
+                        remove = idle && (IsRetentionExpired(pair.Value.LastActivityUtc, utcNow) || overCapacity);
+                    }
+                    if (remove && _tasks.TryRemove(pair.Key, out HostedTask removed)) removedTasks.Add(removed);
+                }
+
+                var activeContexts = new HashSet<string>(StringComparer.Ordinal);
+                foreach (HostedTask task in _tasks.Values) activeContexts.Add(task.ContextId);
+                foreach (KeyValuePair<string, ContextOwnership> pair in _contextOwners)
+                {
+                    if (!activeContexts.Contains(pair.Key) && IsRetentionExpired(pair.Value.LastActivityUtc, utcNow))
+                        _contextOwners.TryRemove(pair.Key, out _);
+                }
+                foreach (KeyValuePair<string, (DateTime windowStart, int count)> pair in _rateLimits)
+                {
+                    if (utcNow - pair.Value.windowStart >= TimeSpan.FromMinutes(1))
+                        _rateLimits.TryRemove(pair.Key, out _);
+                }
+            }
+            foreach (HostedTask task in removedTasks)
+            {
+                try { task.Cancellation.Cancel(); } catch (ObjectDisposedException) { }
+                task.Cancellation.Dispose();
+            }
         }
 
         private async Task HandleGetTaskAsync(JsonRpcRequest request, NetworkStream stream, A2APrincipal principal)
@@ -768,26 +969,49 @@ namespace LiveLink.Agent.A2A
                 JsonSerializer.Serialize(result, s_jsonOptions), snapshot.ContextId);
         }
 
-        private async Task ProcessTaskInBackgroundAsync(HostedTask task)
+        private async Task ProcessTaskInBackgroundAsync(HostedTask task, A2ARequestContext request)
         {
-            await ProcessTaskAsync(task).ConfigureAwait(false);
+            await ProcessTaskAsync(task, request).ConfigureAwait(false);
         }
 
-        private async Task ProcessTaskAsync(HostedTask task)
+        private async Task ProcessTaskAsync(HostedTask task, A2ARequestContext request)
         {
+            bool lockTaken = false;
             try
             {
-                string response = await _handleRequestAsync(task.Request, task.Cancellation.Token)
+                await task.RunLock.WaitAsync(task.Cancellation.Token).ConfigureAwait(false);
+                lockTaken = true;
+                A2ATurnResponse response = await _handleTurnAsync(request, task.Cancellation.Token)
                     .ConfigureAwait(false);
+                if (response == null) throw new InvalidOperationException("The A2A turn returned no outcome.");
                 lock (task.Sync)
                 {
-                    if (IsTerminal(task.Status.State)) return;
-                    A2AMessage agentMessage = A2AMessage.CreateAgentTextMessage(response, task.ContextId);
+                    // A previously completed turn does not invalidate another follow-up which was
+                    // admitted while it was running. Cancellation and real failures still do.
+                    if (task.Status.State != A2ATaskState.InputRequired &&
+                        task.Status.State != A2ATaskState.AuthRequired &&
+                        task.Status.State != A2ATaskState.Completed && IsTerminal(task.Status.State)) return;
+                    A2AMessage agentMessage = A2AMessage.CreateAgentTextMessage(response.Text ?? string.Empty, task.ContextId);
                     agentMessage.TaskId = task.Id;
-                    task.History.Add(agentMessage);
+                    AddHistory(task, agentMessage);
+                    if (!string.IsNullOrWhiteSpace(response.Text))
+                    {
+                        AddArtifacts(task, new[]
+                        {
+                            new A2AArtifact
+                            {
+                                ArtifactId = "artifact:" + Guid.NewGuid().ToString("N"),
+                                Parts = new List<A2APart> { A2APart.FromText(response.Text) }
+                            }
+                        });
+                    }
+                    if (response.Artifacts != null) AddArtifacts(task, response.Artifacts);
+                    task.LastActivityUtc = DateTimeOffset.UtcNow;
                     task.Status = new A2ATaskStatus
                     {
-                        State = A2ATaskState.Completed,
+                        State = response.State == A2ATaskState.Completed && task.PendingFollowUps > 1
+                            ? A2ATaskState.Working
+                            : response.State,
                         Message = agentMessage,
                         Timestamp = Timestamp()
                     };
@@ -797,6 +1021,7 @@ namespace LiveLink.Agent.A2A
             {
                 lock (task.Sync)
                 {
+                    task.LastActivityUtc = DateTimeOffset.UtcNow;
                     if (!IsTerminal(task.Status.State))
                     {
                         task.Status = new A2ATaskStatus
@@ -811,6 +1036,7 @@ namespace LiveLink.Agent.A2A
             {
                 lock (task.Sync)
                 {
+                    task.LastActivityUtc = DateTimeOffset.UtcNow;
                     if (IsTerminal(task.Status.State)) return;
                     task.Status = new A2ATaskStatus
                     {
@@ -819,6 +1045,15 @@ namespace LiveLink.Agent.A2A
                         Timestamp = Timestamp()
                     };
                 }
+            }
+            finally
+            {
+                if (request?.TaskId != null
+                    && _pendingFollowUps.TryRemove(request.TaskId + "|" + request.MessageId, out _))
+                {
+                    lock (task.Sync) task.PendingFollowUps--;
+                }
+                if (lockTaken) task.RunLock.Release();
             }
         }
 
@@ -858,17 +1093,53 @@ namespace LiveLink.Agent.A2A
             PreparedRequest prepared,
             string requestId,
             NetworkStream stream,
-            CancellationToken ct)
+            CancellationToken ct,
+            bool isReplay = false)
         {
             await WriteSseHeadersAsync(stream);
             HostedTask task = prepared.Task;
+            if (isReplay && task != null)
+            {
+                A2ATask current = Snapshot(task);
+                await WriteStreamResponseAsync(stream, requestId, current.ContextId,
+                    new A2AStreamResponse
+                    {
+                        Task = current,
+                        StatusUpdate = new A2ATaskStatusUpdateEvent
+                        {
+                            TaskId = current.Id,
+                            ContextId = current.ContextId,
+                            Status = current.Status
+                        }
+                    });
+                return;
+            }
 
             if (task != null)
             {
                 await WriteStreamResponseAsync(stream, requestId, prepared.Context.ContextId,
                     new A2AStreamResponse { Task = Snapshot(task) });
-                await ProcessTaskAsync(task);
+                await ProcessTaskAsync(task, prepared.Context);
                 A2ATask terminal = Snapshot(task);
+                if (terminal.Artifacts != null)
+                {
+                    for (int index = 0; index < terminal.Artifacts.Count; index++)
+                    {
+                        await WriteStreamResponseAsync(stream, requestId, prepared.Context.ContextId,
+                            new A2AStreamResponse
+                            {
+                                ArtifactUpdate = new A2ATaskArtifactUpdateEvent
+                                {
+                                    Index = index,
+                                    TaskId = terminal.Id,
+                                    ContextId = terminal.ContextId,
+                                    Artifact = terminal.Artifacts[index],
+                                    Append = index > 0,
+                                    LastChunk = true
+                                }
+                            }).ConfigureAwait(false);
+                    }
+                }
                 await WriteStreamResponseAsync(stream, requestId, prepared.Context.ContextId,
                     new A2AStreamResponse
                     {
@@ -894,12 +1165,12 @@ namespace LiveLink.Agent.A2A
             }
             catch (OperationCanceledException)
             {
-                await WriteSseEventAsync(stream, "error", "{\"error\":\"Agent request timed out\"}");
+                await WriteSseEventAsync(stream, "error", StreamingError("Agent request timed out"));
             }
             catch (Exception ex)
             {
                 Debug.LogError($"[LiveLink-A2A] SSE agent error: {ex.Message}");
-                await WriteSseEventAsync(stream, "error", $"{{\"error\":\"{EscapeJson(ex.Message)}\"}}");
+                await WriteSseEventAsync(stream, "error", StreamingError(ex.Message));
             }
         }
 
@@ -923,25 +1194,42 @@ namespace LiveLink.Agent.A2A
         {
             if (_config.RateLimitPerMinute <= 0) return true;
 
-            DateTime now = DateTime.UtcNow;
-            var entry = _rateLimits.AddOrUpdate(
-                clientIp,
-                _ => (now, 1),
-                (_, existing) =>
+            lock (_retentionSync)
+            {
+                DateTime now = DateTime.UtcNow;
+                PruneExpired(now);
+                bool hasWindow = _rateLimits.TryGetValue(clientIp, out (DateTime windowStart, int count) entry);
+                if (hasWindow && now - entry.windowStart >= TimeSpan.FromMinutes(1))
                 {
-                    if ((now - existing.windowStart).TotalMinutes >= 1)
-                    {
-                        return (now, 1);
-                    }
-                    return (existing.windowStart, existing.count + 1);
-                });
-
-            return entry.count <= _config.RateLimitPerMinute;
+                    hasWindow = false;
+                    _rateLimits.TryRemove(clientIp, out _);
+                }
+                if (!hasWindow && _rateLimits.Count >= MaxRateLimitClients) return false;
+                if (!hasWindow) entry = (now, 1);
+                else if (entry.count < int.MaxValue) entry.count++;
+                _rateLimits[clientIp] = entry;
+                return entry.count <= _config.RateLimitPerMinute;
+            }
         }
 
         // ──────────────────────── HTTP I/O ────────────────────────
 
-        private async Task<A2AHttpRequest> ReadHttpRequestAsync(NetworkStream stream)
+        private async Task<A2AHttpRequest> ReadRequestWithDeadlineAsync(
+            TcpClient client,
+            NetworkStream stream,
+            CancellationToken serverToken)
+        {
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(serverToken))
+            {
+                deadline.CancelAfter(RequestReadTimeout);
+                using (deadline.Token.Register(() => { try { client.Close(); } catch { } }))
+                {
+                    return await ReadHttpRequestAsync(stream, deadline.Token).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private async Task<A2AHttpRequest> ReadHttpRequestAsync(NetworkStream stream, CancellationToken cancellationToken)
         {
             using (var headerBuffer = new MemoryStream())
             {
@@ -949,7 +1237,7 @@ namespace LiveLink.Agent.A2A
 
                 while (true)
                 {
-                    int read = await stream.ReadAsync(readBuffer, 0, readBuffer.Length);
+                    int read = await stream.ReadAsync(readBuffer, 0, readBuffer.Length, cancellationToken);
                     if (read == 0)
                     {
                         return headerBuffer.Length == 0 ? null
@@ -961,7 +1249,7 @@ namespace LiveLink.Agent.A2A
                     int headerEnd = FindHeaderEnd(headerBuffer.GetBuffer(), (int)headerBuffer.Length);
                     if (headerEnd >= 0)
                     {
-                        return ParseHttpRequest(stream, headerBuffer.ToArray(), headerEnd);
+                        return await ParseHttpRequestAsync(stream, headerBuffer.ToArray(), headerEnd, cancellationToken);
                     }
 
                     if (headerBuffer.Length > MaxHeaderBytes)
@@ -972,7 +1260,8 @@ namespace LiveLink.Agent.A2A
             }
         }
 
-        private A2AHttpRequest ParseHttpRequest(NetworkStream stream, byte[] requestBytes, int headerEndIndex)
+        private static async Task<A2AHttpRequest> ParseHttpRequestAsync(
+            NetworkStream stream, byte[] requestBytes, int headerEndIndex, CancellationToken cancellationToken)
         {
             string headerText = Encoding.ASCII.GetString(requestBytes, 0, headerEndIndex);
             string[] lines = headerText.Split(new[] { "\r\n" }, StringSplitOptions.None);
@@ -998,7 +1287,10 @@ namespace LiveLink.Agent.A2A
             int contentLength = 0;
             if (headers.TryGetValue("Content-Length", out string clValue))
             {
-                int.TryParse(clValue, out contentLength);
+                if (!int.TryParse(clValue, out contentLength) || contentLength < 0)
+                    throw new A2AHttpInputException(400, "Invalid Content-Length.");
+                if (contentLength > MaxBodyBytes)
+                    throw new A2AHttpInputException(413, "Request body exceeds the 1 MiB limit.");
             }
 
             int bodyStart = headerEndIndex + 4;
@@ -1014,7 +1306,7 @@ namespace LiveLink.Agent.A2A
                 int total = copyLen;
                 while (total < contentLength)
                 {
-                    int read = stream.Read(bodyBytes, total, contentLength - total);
+                    int read = await stream.ReadAsync(bodyBytes, total, contentLength - total, cancellationToken);
                     if (read == 0) throw new IOException("Connection closed while reading body.");
                     total += read;
                 }
@@ -1038,6 +1330,7 @@ namespace LiveLink.Agent.A2A
               .Append(GetStatusDescription(statusCode)).Append("\r\n");
             sb.Append("Server: UnityLiveLinkA2A\r\n");
             sb.Append(A2AProtocol.VersionHeader).Append(": ").Append(A2AProtocol.Version).Append("\r\n");
+            if (statusCode == 401) sb.Append("WWW-Authenticate: Bearer realm=\"LiveLink A2A\"\r\n");
             sb.Append(AllowOriginHeader());
             sb.Append("Access-Control-Allow-Methods: POST, GET, OPTIONS\r\n");
             sb.Append("Access-Control-Allow-Headers: Content-Type, Accept, Authorization, A2A-Version\r\n");
@@ -1078,18 +1371,43 @@ namespace LiveLink.Agent.A2A
             string resultJson,
             string contextId = null)
         {
-            string contextField = string.IsNullOrEmpty(contextId)
-                ? string.Empty
-                : $",\"contextId\":\"{EscapeJson(contextId)}\"";
-            string responseJson = $"{{\"jsonrpc\":\"2.0\",\"id\":\"{EscapeJson(requestId)}\",\"result\":{resultJson}{contextField}}}";
+            string responseJson = $"{{\"jsonrpc\":\"2.0\",\"id\":{FormatJsonRpcId(requestId)},\"result\":{resultJson}}}";
             return WriteHttpResponseAsync(stream, 200, "application/json", responseJson);
         }
 
         private Task WriteJsonRpcErrorResponseAsync(NetworkStream stream, string requestId, int code, string message)
         {
-            string idField = requestId != null ? $"\"{EscapeJson(requestId)}\"" : "null";
-            string responseJson = $"{{\"jsonrpc\":\"2.0\",\"id\":{idField},\"error\":{{\"code\":{code},\"message\":\"{EscapeJson(message)}\"}}}}";
+            string idField = FormatJsonRpcId(requestId);
+            string reason = A2AProtocol.ErrorReasons.ContainsKey(code)
+                ? A2AProtocol.ErrorReasons[code]
+                : code == -32601 ? "METHOD_NOT_FOUND" : "INVALID_REQUEST";
+            string responseJson = $"{{\"jsonrpc\":\"2.0\",\"id\":{idField},\"error\":{{\"code\":{code},\"message\":\"{EscapeJson(message)}\",\"data\":{{\"reason\":\"{reason}\",\"domain\":\"a2a-protocol.org\"}}}}}}";
             return WriteHttpResponseAsync(stream, 200, "application/json", responseJson);
+        }
+
+        private static string FormatJsonRpcId(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return "null";
+            if (long.TryParse(id, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out _)) return id;
+            if (double.TryParse(id, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double number) &&
+                !double.IsNaN(number) && !double.IsInfinity(number)) return id;
+            return "\"" + EscapeJson(id) + "\"";
+        }
+
+        private static string StreamingError(string message)
+        {
+            return JsonSerializer.Serialize(new JsonRpcResponse
+            {
+                Id = null,
+                Error = new JsonRpcError
+                {
+                    Code = A2AProtocol.InvalidAgentResponseError,
+                    Message = message,
+                    Data = new { reason = "INVALID_AGENT_RESPONSE", domain = "a2a-protocol.org" }
+                }
+            });
         }
 
         private async Task WriteSseHeadersAsync(NetworkStream stream)
@@ -1206,16 +1524,26 @@ namespace LiveLink.Agent.A2A
             public readonly A2ARequestContext Context;
             public readonly MessageSendConfiguration Configuration;
             public readonly HostedTask Task;
+            public readonly bool IsFollowUp;
+            public bool IsReplay;
 
             public PreparedRequest(
                 A2ARequestContext context,
                 MessageSendConfiguration configuration,
-                HostedTask task)
+                HostedTask task,
+                bool isFollowUp = false)
             {
                 Context = context;
-                Configuration = configuration;
+                Configuration = configuration ?? new MessageSendConfiguration();
                 Task = task;
+                IsFollowUp = isFollowUp;
             }
+        }
+
+        private sealed class ContextOwnership
+        {
+            public string PrincipalId;
+            public DateTimeOffset LastActivityUtc;
         }
 
         private sealed class HostedTask
@@ -1224,10 +1552,12 @@ namespace LiveLink.Agent.A2A
             public readonly string Id;
             public readonly string ContextId;
             public readonly A2APrincipal Principal;
-            public readonly A2ARequestContext Request;
+            public readonly System.Threading.SemaphoreSlim RunLock = new System.Threading.SemaphoreSlim(1, 1);
             public readonly CancellationTokenSource Cancellation;
             public readonly List<A2AArtifact> Artifacts = new List<A2AArtifact>();
             public readonly List<A2AMessage> History = new List<A2AMessage>();
+            public int PendingFollowUps;
+            public DateTimeOffset LastActivityUtc = DateTimeOffset.UtcNow;
             public A2ATaskStatus Status;
 
             public HostedTask(
@@ -1241,13 +1571,18 @@ namespace LiveLink.Agent.A2A
                 ContextId = contextId;
                 Principal = principal;
                 Cancellation = CancellationTokenSource.CreateLinkedTokenSource(serverLifetime);
-                Request = new A2ARequestContext(
-                    principal, contextId, id, userMessage.MessageId, ExtractText(userMessage));
                 userMessage.TaskId = id;
                 userMessage.ContextId = contextId;
                 History.Add(userMessage);
                 Status = new A2ATaskStatus { State = A2ATaskState.Working, Timestamp = Timestamp() };
             }
+        }
+
+        private sealed class A2AHttpInputException : Exception
+        {
+            internal A2AHttpInputException(int statusCode, string message)
+                : base(message) { StatusCode = statusCode; }
+            internal int StatusCode { get; }
         }
 
         private sealed class A2AHttpRequest

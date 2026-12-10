@@ -16,8 +16,25 @@ namespace LiveLink.Agent.A2A
         public const int TaskNotFoundError = -32001;
         public const int TaskNotCancelableError = -32002;
         public const int UnsupportedOperationError = -32004;
+        public const int UnsupportedPushNotificationsError = -32003;
         public const int InvalidAgentResponseError = -32006;
+        public const int UnsupportedContentTypeError = -32005;
+        public const int ExtendedFeaturesNotConfiguredError = -32007;
+        public const int RequiredExtensionNotSupportedError = -32008;
         public const int VersionNotSupportedError = -32009;
+
+        internal static readonly Dictionary<int, string> ErrorReasons = new Dictionary<int, string>
+        {
+            [-32001] = "TASK_NOT_FOUND",
+            [-32002] = "TASK_NOT_CANCELABLE",
+            [-32003] = "UNSUPPORTED_PUSH_NOTIFICATIONS",
+            [-32004] = "UNSUPPORTED_OPERATION",
+            [-32005] = "CONTENT_TYPE_NOT_SUPPORTED",
+            [-32006] = "INVALID_AGENT_RESPONSE",
+            [-32007] = "EXTENDED_FEATURES_NOT_CONFIGURED",
+            [-32008] = "REQUIRED_EXTENSION_NOT_SUPPORTED",
+            [-32009] = "VERSION_NOT_SUPPORTED"
+        };
 
         public static bool IsVersionCompatible(string version)
         {
@@ -69,20 +86,30 @@ namespace LiveLink.Agent.A2A
         public string TaskId { get; }
         public string MessageId { get; }
         public string Text { get; }
+        public IReadOnlyList<A2APart> Parts { get; }
 
         internal A2ARequestContext(
             A2APrincipal principal,
             string contextId,
             string taskId,
             string messageId,
-            string text)
+            string text,
+            IReadOnlyList<A2APart> parts = null)
         {
             Principal = principal;
             ContextId = contextId;
             TaskId = taskId;
             MessageId = messageId;
             Text = text;
+            Parts = parts;
         }
+    }
+
+    public sealed class A2ATurnResponse
+    {
+        public string Text { get; set; }
+        public A2ATaskState State { get; set; } = A2ATaskState.Completed;
+        public List<A2AArtifact> Artifacts { get; set; } = new List<A2AArtifact>();
     }
 
     /// <summary>
@@ -114,6 +141,24 @@ namespace LiveLink.Agent.A2A
 
         [JsonPropertyName("defaultOutputModes")]
         public List<string> DefaultOutputModes { get; set; } = new List<string>();
+
+        [JsonPropertyName("securitySchemes")]
+        public Dictionary<string, A2ASecurityScheme> SecuritySchemes { get; set; }
+
+        [JsonPropertyName("securityRequirements")]
+        public List<Dictionary<string, List<string>>> SecurityRequirements { get; set; }
+    }
+
+    public class A2ASecurityScheme
+    {
+        [JsonPropertyName("type")]
+        public string Type { get; set; }
+
+        [JsonPropertyName("scheme")]
+        public string Scheme { get; set; }
+
+        [JsonPropertyName("description")]
+        public string Description { get; set; }
     }
 
     public class A2AInterface
@@ -173,6 +218,15 @@ namespace LiveLink.Agent.A2A
         [JsonPropertyName("contextId")]
         public string ContextId { get; set; }
 
+        [JsonPropertyName("metadata")]
+        public Dictionary<string, object> Metadata { get; set; }
+
+        [JsonPropertyName("extensions")]
+        public List<string> Extensions { get; set; } = new List<string>();
+
+        [JsonPropertyName("referenceTaskIds")]
+        public List<string> ReferenceTaskIds { get; set; } = new List<string>();
+
         public static A2AMessage CreateUserTextMessage(string text, string contextId = null)
         {
             return new A2AMessage
@@ -229,7 +283,10 @@ namespace LiveLink.Agent.A2A
         /// <summary>
         /// Structured data (for DataPart).
         /// </summary>
-        public Dictionary<string, object> Data { get; set; }
+        public object Data { get; set; }
+
+        [JsonPropertyName("metadata")]
+        public Dictionary<string, object> Metadata { get; set; }
 
         /// <summary>
         /// Optional filename for file parts.
@@ -257,6 +314,11 @@ namespace LiveLink.Agent.A2A
         }
 
         public static A2APart FromData(Dictionary<string, object> data, string mediaType = null)
+        {
+            return new A2APart { Kind = PartKind.Data, Data = data, MediaType = mediaType };
+        }
+
+        public static A2APart FromDataJson(object data, string mediaType = null)
         {
             return new A2APart { Kind = PartKind.Data, Data = data, MediaType = mediaType };
         }
@@ -310,7 +372,15 @@ namespace LiveLink.Agent.A2A
                 ["CANCELED"] = A2ATaskState.Canceled,
                 ["INPUT_REQUIRED"] = A2ATaskState.InputRequired,
                 ["REJECTED"] = A2ATaskState.Rejected,
-                ["AUTH_REQUIRED"] = A2ATaskState.AuthRequired
+                ["AUTH_REQUIRED"] = A2ATaskState.AuthRequired,
+                ["input-required"] = A2ATaskState.InputRequired,
+                ["auth-required"] = A2ATaskState.AuthRequired,
+                ["working"] = A2ATaskState.Working,
+                ["completed"] = A2ATaskState.Completed,
+                ["canceled"] = A2ATaskState.Canceled,
+                ["rejected"] = A2ATaskState.Rejected,
+                ["failed"] = A2ATaskState.Failed,
+                ["submitted"] = A2ATaskState.Submitted
             };
 
         public override A2ATaskState Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -377,6 +447,7 @@ namespace LiveLink.Agent.A2A
 
             var part = new A2APart();
             string lastPropName = null;
+            int variants = 0;
 
             while (reader.Read())
             {
@@ -391,23 +462,30 @@ namespace LiveLink.Agent.A2A
                     switch (lastPropName)
                     {
                         case "text":
+                            variants++;
                             part.Text = reader.GetString();
                             part.Kind = PartKind.Text;
                             break;
                         case "raw":
+                            variants++;
                             part.Raw = reader.GetBytesFromBase64();
                             part.Kind = PartKind.File;
                             break;
                         case "url":
+                            variants++;
                             part.Url = reader.GetString();
                             part.Kind = PartKind.File;
                             break;
                         case "data":
-                            part.Data = JsonSerializer.Deserialize<Dictionary<string, object>>(ref reader, options);
+                            variants++;
+                            part.Data = JsonSerializer.Deserialize<JsonElement>(ref reader, options);
                             part.Kind = PartKind.Data;
                             break;
                         case "filename":
                             part.Filename = reader.GetString();
+                            break;
+                        case "metadata":
+                            part.Metadata = JsonSerializer.Deserialize<Dictionary<string, object>>(ref reader, options);
                             break;
                         case "mediaType":
                             part.MediaType = reader.GetString();
@@ -419,6 +497,7 @@ namespace LiveLink.Agent.A2A
                 }
             }
 
+            if (variants != 1) throw new JsonException("A Part requires exactly one content variant.");
             return part;
         }
 
@@ -433,6 +512,10 @@ namespace LiveLink.Agent.A2A
                     break;
 
                 case PartKind.File:
+                    if (value.Raw != null && value.Url != null)
+                        throw new JsonException("FilePart must not contain both raw and url.");
+                    if (value.Raw == null && value.Url == null)
+                        throw new JsonException("FilePart requires either raw or url.");
                     if (value.Raw != null)
                     {
                         writer.WriteString("raw", Convert.ToBase64String(value.Raw));
@@ -452,6 +535,11 @@ namespace LiveLink.Agent.A2A
                     break;
             }
 
+            if (value.Metadata != null)
+            {
+                writer.WritePropertyName("metadata");
+                JsonSerializer.Serialize(writer, value.Metadata, options);
+            }
             // Optional fields for file/data parts
             if (!string.IsNullOrEmpty(value.Filename))
             {
@@ -579,6 +667,9 @@ namespace LiveLink.Agent.A2A
     /// </summary>
     public class A2ATaskArtifactUpdateEvent
     {
+        [JsonPropertyName("index")]
+        public int Index { get; set; }
+
         [JsonPropertyName("taskId")]
         public string TaskId { get; set; }
 
@@ -646,6 +737,7 @@ namespace LiveLink.Agent.A2A
         public string Method { get; set; }
 
         [JsonPropertyName("id")]
+        [JsonConverter(typeof(JsonRpcIdConverter))]
         public string Id { get; set; }
 
         [JsonPropertyName("params")]
@@ -655,7 +747,7 @@ namespace LiveLink.Agent.A2A
         /// Optional LiveLink routing extension. Standard A2A peers should put contextId on the message;
         /// this envelope field is accepted as a fallback for older/local transports.
         /// </summary>
-        [JsonPropertyName("contextId")]
+        [JsonIgnore]
         public string ContextId { get; set; }
     }
 
@@ -668,6 +760,7 @@ namespace LiveLink.Agent.A2A
         public string JsonRpc { get; set; } = "2.0";
 
         [JsonPropertyName("id")]
+        [JsonConverter(typeof(JsonRpcIdConverter))]
         public string Id { get; set; }
 
         [JsonPropertyName("result")]
@@ -677,7 +770,7 @@ namespace LiveLink.Agent.A2A
         public JsonRpcError Error { get; set; }
 
         /// <summary>Optional response routing extension; the result payload remains unchanged.</summary>
-        [JsonPropertyName("contextId")]
+        [JsonIgnore]
         public string ContextId { get; set; }
     }
 
@@ -694,6 +787,32 @@ namespace LiveLink.Agent.A2A
 
         [JsonPropertyName("data")]
         public object Data { get; set; }
+    }
+
+    public sealed class A2AProtocolException : InvalidOperationException
+    {
+        public A2AProtocolException(JsonRpcError error)
+            : base("A2A error " + error?.Code + ": " + error?.Message)
+        {
+            Code = error?.Code ?? 0;
+            Reason = A2AProtocol.ErrorReasons.ContainsKey(Code) ? A2AProtocol.ErrorReasons[Code] : "A2A_ERROR";
+            Domain = "a2a-protocol.org";
+            RpcError = error;
+            if (error?.Data is JsonElement data && data.ValueKind == JsonValueKind.Object)
+            {
+                ErrorInfo = data;
+                if (data.TryGetProperty("reason", out JsonElement reason) && reason.ValueKind == JsonValueKind.String)
+                    Reason = reason.GetString();
+                if (data.TryGetProperty("domain", out JsonElement domain) && domain.ValueKind == JsonValueKind.String)
+                    Domain = domain.GetString();
+            }
+        }
+
+        public int Code { get; }
+        public string Reason { get; }
+        public string Domain { get; }
+        public JsonElement? ErrorInfo { get; }
+        public JsonRpcError RpcError { get; }
     }
 
     /// <summary>
@@ -747,6 +866,45 @@ namespace LiveLink.Agent.A2A
     {
         [JsonPropertyName("id")]
         public string Id { get; set; }
+    }
+
+    internal sealed class JsonRpcIdConverter : JsonConverter<string>
+    {
+        public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String) return reader.GetString();
+            if (reader.TokenType == JsonTokenType.Number)
+            {
+                using var number = JsonDocument.ParseValue(ref reader);
+                return number.RootElement.GetRawText();
+            }
+            if (reader.TokenType == JsonTokenType.Null) return null;
+            throw new JsonException("JSON-RPC id must be a string, number or null.");
+        }
+
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+        {
+            if (value == null) writer.WriteNullValue();
+            else if (!string.IsNullOrEmpty(value) && (char.IsDigit(value[0]) || value[0] == '-'))
+            {
+                // The compatibility DTO stores ids as strings, but JSON-RPC requires their wire
+                // kind to be preserved in normal responses and SSE envelopes alike.
+                try
+                {
+                    using (var number = JsonDocument.Parse(value))
+                    {
+                        if (number.RootElement.ValueKind == JsonValueKind.Number)
+                        {
+                            number.RootElement.WriteTo(writer);
+                            return;
+                        }
+                    }
+                }
+                catch (JsonException) { }
+                writer.WriteStringValue(value);
+            }
+            else writer.WriteStringValue(value);
+        }
     }
 
     // ───────────────────── Legacy Types (kept for backward compat) ─────────────────────

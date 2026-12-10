@@ -899,6 +899,54 @@ namespace A2A.Tests
             Assert.Null(deserialized.HistoryLength);
         }
 
+        [Fact]
+        public void Part_AllowsArbitraryJsonDataAndValidatesOneVariant()
+        {
+            string json = "{\"data\":[1,2],\"mediaType\":\"application/json\",\"metadata\":{\"source\":\"experiment\"}}";
+            A2APart part = JsonSerializer.Deserialize<A2APart>(json, s_options);
+            Assert.Equal(PartKind.Data, part.Kind);
+            Assert.IsType<JsonElement>(part.Data);
+            Assert.Equal(JsonValueKind.Array, ((JsonElement)part.Data).ValueKind);
+            string encoded = JsonSerializer.Serialize(part, s_options);
+            Assert.Contains("\"metadata\":{\"source\":\"experiment\"}", encoded);
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<A2APart>(
+                "{\"text\":\"a\",\"data\":[1]}", s_options));
+        }
+
+        [Fact]
+        public void ArtifactUpdate_IncludesIndexAndRpcNumericIdRoundTrips()
+        {
+            var update = new A2ATaskArtifactUpdateEvent { Index = 1, TaskId = "task-1", ContextId = "ctx" };
+            Assert.Equal(1, update.Index);
+            var request = JsonSerializer.Deserialize<JsonRpcRequest>(
+                "{\"jsonrpc\":\"2.0\",\"method\":\"SendMessage\",\"id\":7}", s_options);
+            Assert.Equal("7", request.Id);
+        }
+
+        [Fact]
+        public void LegacyTaskState_IsAcceptedForReadOnlyCompatibility()
+        {
+            A2ATask task = JsonSerializer.Deserialize<A2ATask>(
+                "{\"id\":\"x\",\"status\":{\"state\":\"input-required\"}}", s_options);
+            Assert.Equal(A2ATaskState.InputRequired, task.Status.State);
+        }
+
+        [Fact]
+        public void SendMessageResult_TaskRoundTrips()
+        {
+            var value = new A2ASendMessageResult
+            {
+                Task = new A2ATask
+                {
+                    Id = "task-1", ContextId = "ctx",
+                    Status = new A2ATaskStatus { State = A2ATaskState.InputRequired }
+                }
+            };
+            string json = JsonSerializer.Serialize(value, s_options);
+            var parsed = JsonSerializer.Deserialize<A2ASendMessageResult>(json, s_options);
+            Assert.NotNull(parsed.Task);
+        }
+
         // ───────────────────── CancelTaskRequest ─────────────────────
 
         [Fact]

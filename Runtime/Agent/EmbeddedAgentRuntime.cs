@@ -27,7 +27,7 @@ namespace LiveLink.Agent
     /// an optional compatibility transport and downstream MCP servers remain supported.
     /// </summary>
     [AddComponentMenu("LiveLink/Embedded Agent Runtime")]
-    public class EmbeddedAgentRuntime : MonoBehaviour, IAgentRuntime
+    public partial class EmbeddedAgentRuntime : MonoBehaviour, IAgentRuntime
     {
         private const string DefaultSessionId = "default";
         private const string A2ASessionPrefix = "a2a:";
@@ -61,6 +61,29 @@ namespace LiveLink.Agent
 
         [SerializeField]
         private LiveLinkManager _liveLinkManager;
+
+        [SerializeField]
+        [Tooltip("Stable identity for this agent. Used by context, policy, audit and chat routing.")]
+        private string _agentId = "local-agent";
+
+        [SerializeField]
+        private string _roleId = "assistant";
+
+        [SerializeField]
+        [Tooltip("Maximum tool calls for this agent. 0 means unlimited.")]
+        private int _maxToolCalls;
+
+        [SerializeField]
+        [Tooltip("Maximum total tokens for this agent. 0 means unlimited.")]
+        private int _maxTokens;
+
+        [SerializeField]
+        [Tooltip("Maximum agent activations. 0 means unlimited.")]
+        private int _maxActivations;
+
+        [SerializeField]
+        [Tooltip("Maximum wall-clock seconds for the budget window. 0 means unlimited.")]
+        private float _maxWallTimeSeconds;
 
         [SerializeField]
         private bool _autoInitialize = true;
@@ -200,6 +223,8 @@ namespace LiveLink.Agent
 
         private void OnDestroy()
         {
+            if (_liveLinkManager != null)
+                AgentChatRouter.Unregister(_liveLinkManager, AgentId);
             _ = ShutdownAsync();
         }
 
@@ -403,12 +428,18 @@ namespace LiveLink.Agent
                         SetStatus("Starting A2A host server...");
                         _a2aHostServer = new A2AHostServer(
                             _config.A2AHostConfig,
-                            (request, ct) => SendMessageAsync(
-                                request.Text,
-                                BuildA2ASessionId(request),
-                                ct,
-                                request),
-                            authenticator: null);
+                            async (request, ct) => new A2ATurnResponse
+                            {
+                                Text = await SendMessageAsync(
+                                    request.Text,
+                                    BuildA2ASessionId(request),
+                                    ct,
+                                    request,
+                                    CreateContentFromA2AParts(request.Parts)),
+                                State = A2ATaskState.Completed
+                            },
+                            authenticator: _a2aAuthenticator,
+                            transport: _a2aHostingTransport);
                         _a2aHostServer.Start();
                     }
                     catch (Exception ex)
@@ -512,9 +543,22 @@ namespace LiveLink.Agent
         /// access to intermediate steps (<see cref="AgentResponse.Messages"/>), token usage
         /// (<see cref="AgentResponse.Usage"/>), and finish reason (<see cref="AgentResponse.FinishReason"/>).
         /// </remarks>
-        public Task<AgentResponse> RunAsync(string message, CancellationToken cancellationToken = default)
+        public async Task<AgentResponse> RunAsync(string message, CancellationToken cancellationToken = default)
         {
-            return RunMicrosoftAsync(message, DefaultSessionId, cancellationToken);
+            if (_turnClient != null)
+            {
+                AgentResult result = await RunAsync(new AgentRequest
+                {
+                    Message = message ?? string.Empty,
+                    AgentId = AgentId,
+                    SessionId = DefaultSessionId
+                }, cancellationToken).ConfigureAwait(false);
+                return new AgentResponse(new ChatMessage(ChatRole.Assistant, result.Text ?? string.Empty))
+                {
+                    AgentId = result.AgentId
+                };
+            }
+            return await RunMicrosoftAsync(message, DefaultSessionId, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>Runs a request through the AIIA-owned API without exposing framework types.</summary>
@@ -523,18 +567,45 @@ namespace LiveLink.Agent
             CancellationToken cancellationToken = default)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
+            if (_turnClient != null)
+                return await RunTurnClientAsync(request, cancellationToken).ConfigureAwait(false);
             string sessionId = NormalizeSessionId(request.SessionId);
+            string message = request.Message;
+            if (request.Context != null || request.ResponseSchema != null || _contextProviders.Count > 0)
+            {
+                AgentContext context = request.Context ?? await ContextAssembler.CollectAsync(
+                    _contextProviders,
+                    CreateContextRequest(sessionId, request.TriggerId),
+                    cancellationToken).ConfigureAwait(false);
+                message = BuildModelTurnMessage(request, context);
+            }
 
+            string budgetDenial = null;
             try
             {
                 AgentResponse response = await RunMicrosoftAsync(
-                    request.Message, sessionId, cancellationToken).ConfigureAwait(false);
-                return new AgentResult
+                    message, sessionId, cancellationToken, policy: request.Policy,
+                    requestContent: request.Content, onBudgetExhausted: reason => budgetDenial = reason).ConfigureAwait(false);
+                AgentResult result = new AgentResult
                 {
                     Success = true,
+                    AgentId = AgentId,
                     SessionId = sessionId,
-                    Text = response?.Text ?? string.Empty
+                    RunId = string.IsNullOrWhiteSpace(request.RunId) ? "run-" + Guid.NewGuid().ToString("N") : request.RunId,
+                    TriggerId = request.TriggerId,
+                    Text = response?.Text ?? string.Empty,
+                    Usage = response?.Usage == null ? null : new AIIA.Core.Agent.AgentUsage
+                    {
+                        InputTokens = (int)(response.Usage.InputTokenCount ?? 0),
+                        OutputTokens = (int)(response.Usage.OutputTokenCount ?? 0),
+                        TotalTokens = (int)(response.Usage.TotalTokenCount ?? 0)
+                    },
+                    FinishReason = response?.FinishReason?.ToString()
                 };
+                if (request.ResponseSchema != null)
+                    result = ApplySchema(request.ResponseSchema, result);
+                if (!string.IsNullOrWhiteSpace(budgetDenial)) result = StopForBudget(result, budgetDenial);
+                return result;
             }
             catch (OperationCanceledException)
             {
@@ -555,13 +626,22 @@ namespace LiveLink.Agent
             string message,
             string sessionId,
             CancellationToken cancellationToken,
-            A2ARequestContext a2aContext = null)
+            A2ARequestContext a2aContext = null,
+            AgentRunPolicy policy = null,
+            IList<AgentContentPart> requestContent = null,
+            Action<string> onBudgetExhausted = null)
         {
             if (string.IsNullOrWhiteSpace(message))
             {
                 throw new ArgumentException("Message cannot be empty.", nameof(message));
             }
 
+            string budgetDenial;
+            IDisposable budgetScope;
+            if (!TryBeginBudgetedTurn(out budgetDenial, out budgetScope, policy))
+                throw new InvalidOperationException(budgetDenial);
+            try
+            {
             string normalizedSessionId = NormalizeSessionId(sessionId);
             AgentSessionEntry entry = await GetSessionEntryForRunAsync(
                 normalizedSessionId, cancellationToken, a2aContext).ConfigureAwait(false);
@@ -574,7 +654,7 @@ namespace LiveLink.Agent
                     Interlocked.Increment(ref _activeRunCount);
                     ThrowIfSessionEntryIsStale(entry);
                     SetStatus("Running agent session: " + normalizedSessionId);
-                    using IDisposable toolCallScope = CreateCapabilitySessionScope(entry, normalizedSessionId);
+                    using IDisposable toolCallScope = CreateCapabilitySessionScope(entry, normalizedSessionId, policy);
 
                     if (entry.Session == null)
                     {
@@ -584,9 +664,16 @@ namespace LiveLink.Agent
                     }
 
                     AgentResponse response = await entry.Agent.RunAsync(
-                        message, entry.Session, cancellationToken: linkedCts.Token).ConfigureAwait(false);
+                        CreateFrameworkMessage(message, requestContent), entry.Session, cancellationToken: linkedCts.Token).ConfigureAwait(false);
                     _lastAgentResponse = response;
                     _lastResponse = response?.Text ?? string.Empty;
+                    string budgetExceeded = AccountTurnTokens(response == null || response.Usage == null
+                        ? 0
+                        : (int)(response.Usage.TotalTokenCount ?? 0));
+                    ExecutionBudgetTracker currentBudget = AgentRunBudget.CurrentTracker;
+                    if (currentBudget != null && currentBudget.IsWallTimeExhausted(DateTimeOffset.UtcNow))
+                        budgetExceeded = currentBudget.ExhaustedReason(DateTimeOffset.UtcNow);
+                    if (!string.IsNullOrWhiteSpace(budgetExceeded)) onBudgetExhausted?.Invoke(budgetExceeded);
 
                     SetStatus("Response received.");
                     string completedResponse = _lastResponse;
@@ -608,6 +695,37 @@ namespace LiveLink.Agent
                     entry.RunLock.Release();
                 }
             }
+            }
+            finally
+            {
+                if (budgetScope != null) budgetScope.Dispose();
+            }
+        }
+
+        private static ChatMessage CreateFrameworkMessage(string message, IList<AgentContentPart> parts)
+        {
+            var content = new List<AIContent> { new TextContent(message ?? string.Empty) };
+            if (parts != null)
+            {
+                foreach (AgentContentPart part in parts)
+                {
+                    if (part == null) continue;
+                    if (part.Kind == AgentContentKind.Image || part.Kind == AgentContentKind.Audio)
+                    {
+                        content.Add(new DataContent(part.Data ?? Array.Empty<byte>(),
+                            string.IsNullOrWhiteSpace(part.MimeType) ? "application/octet-stream" : part.MimeType));
+                    }
+                    else if (part.Kind == AgentContentKind.EntityRef)
+                    {
+                        content.Add(new TextContent("Entity: " + part.EntityId));
+                    }
+                    else if (!string.IsNullOrWhiteSpace(part.Text ?? part.Json))
+                    {
+                        content.Add(new TextContent(part.Text ?? part.Json));
+                    }
+                }
+            }
+            return new ChatMessage(ChatRole.User, content);
         }
 
         /// <summary>
@@ -633,16 +751,31 @@ namespace LiveLink.Agent
         /// so the caller can tell a user cancellation from a timeout.
         /// </para>
         /// </remarks>
-        public IAsyncEnumerable<AgentResponseUpdate> RunStreamingAsync(
+        public async IAsyncEnumerable<AgentResponseUpdate> RunStreamingAsync(
             string message,
-            CancellationToken cancellationToken = default)
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            return RunMicrosoftStreamingAsync(message, DefaultSessionId, cancellationToken);
+            if (_turnClient == null)
+            {
+                await foreach (AgentResponseUpdate update in RunMicrosoftStreamingAsync(
+                    message, DefaultSessionId, null, null, cancellationToken))
+                    yield return update;
+                yield break;
+            }
+
+            await foreach (AgentEvent evt in RunStreamingAsync(
+                AgentRequest.FromMessage(message, DefaultSessionId), cancellationToken))
+            {
+                if (evt.Type == AgentEventType.TextDelta && !string.IsNullOrEmpty(evt.Text))
+                    yield return new AgentResponseUpdate(ChatRole.Assistant, evt.Text);
+            }
         }
 
         private async IAsyncEnumerable<AgentResponseUpdate> RunMicrosoftStreamingAsync(
             string message,
             string sessionId,
+            AgentRunPolicy policy,
+            IList<AgentContentPart> requestContent = null,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(message))
@@ -650,6 +783,12 @@ namespace LiveLink.Agent
                 throw new ArgumentException("Message cannot be empty.", nameof(message));
             }
 
+            string streamBudgetDenial;
+            IDisposable streamBudgetScope;
+            if (!TryBeginBudgetedTurn(out streamBudgetDenial, out streamBudgetScope))
+                throw new InvalidOperationException(streamBudgetDenial);
+            try
+            {
             string normalizedSessionId = NormalizeSessionId(sessionId);
             AgentSessionEntry entry = await GetSessionEntryForRunAsync(
                 normalizedSessionId, cancellationToken).ConfigureAwait(false);
@@ -661,7 +800,7 @@ namespace LiveLink.Agent
                 {
                     Interlocked.Increment(ref _activeRunCount);
                     SetStatus("Streaming agent session: " + normalizedSessionId);
-                    using IDisposable toolCallScope = CreateCapabilitySessionScope(entry, normalizedSessionId);
+                    using IDisposable toolCallScope = CreateCapabilitySessionScope(entry, normalizedSessionId, policy);
 
                     // C# forbids 'yield return' inside a try block with a catch clause, so the stream
                     // is driven through its enumerator by hand: every step that can throw is wrapped,
@@ -678,7 +817,7 @@ namespace LiveLink.Agent
                         }
 
                         updates = entry.Agent
-                            .RunStreamingAsync(message, entry.Session, cancellationToken: linkedCts.Token)
+                            .RunStreamingAsync(CreateFrameworkMessage(message, requestContent), entry.Session, cancellationToken: linkedCts.Token)
                             .GetAsyncEnumerator(linkedCts.Token);
                     }
                     catch (OperationCanceledException)
@@ -692,6 +831,7 @@ namespace LiveLink.Agent
                     }
 
                     var sb = new StringBuilder();
+                    int streamedTokens = 0;
                     try
                     {
                         while (true)
@@ -724,6 +864,10 @@ namespace LiveLink.Agent
                                             : "{}";
                                         DispatchToMainThread(() => OnToolCall.Invoke(toolName, toolArgs));
                                     }
+                                    else if (content is UsageContent usage && usage.Details != null)
+                                    {
+                                        streamedTokens += (int)(usage.Details.TotalTokenCount ?? 0);
+                                    }
                                 }
                             }
                             catch (OperationCanceledException)
@@ -747,6 +891,7 @@ namespace LiveLink.Agent
                     }
 
                     _lastResponse = sb.ToString();
+                    AccountTurnTokens(streamedTokens);
                     SetStatus("Response received.");
                     string completedResponse = _lastResponse;
                     DispatchToMainThread(() => OnResponseReceived.Invoke(completedResponse));
@@ -757,6 +902,11 @@ namespace LiveLink.Agent
                     entry.RunLock.Release();
                 }
             }
+            }
+            finally
+            {
+                if (streamBudgetScope != null) streamBudgetScope.Dispose();
+            }
         }
 
         /// <summary>Streams framework-neutral deltas and tool events for one isolated session.</summary>
@@ -765,12 +915,42 @@ namespace LiveLink.Agent
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
+            if (_turnClient != null)
+            {
+                AgentResult scripted = await RunTurnClientAsync(request, cancellationToken).ConfigureAwait(false);
+                yield return new AgentEvent
+                {
+                    Type = scripted.Success ? AgentEventType.TextDelta : AgentEventType.Failed,
+                    SessionId = scripted.SessionId,
+                    RunId = scripted.RunId,
+                    Text = scripted.Text,
+                    FinishReason = scripted.FinishReason,
+                    Usage = scripted.Usage
+                };
+                yield return new AgentEvent
+                {
+                    Type = scripted.Success ? AgentEventType.Completed : AgentEventType.Failed,
+                    SessionId = scripted.SessionId,
+                    RunId = scripted.RunId,
+                    Text = scripted.Success ? scripted.Text : scripted.Error,
+                    FinishReason = scripted.FinishReason,
+                    Usage = scripted.Usage
+                };
+                yield break;
+            }
             string sessionId = NormalizeSessionId(request.SessionId);
+            string message = request.Message;
+            if (request.Context != null || request.ResponseSchema != null || _contextProviders.Count > 0)
+            {
+                AgentContext context = request.Context ?? await ContextAssembler.CollectAsync(
+                    _contextProviders, CreateContextRequest(sessionId, request.TriggerId), cancellationToken);
+                message = BuildModelTurnMessage(request, context);
+            }
             IAsyncEnumerator<AgentResponseUpdate> updates = null;
             Exception initializationFailure = null;
             try
             {
-                updates = RunMicrosoftStreamingAsync(request.Message, sessionId, cancellationToken)
+                updates = RunMicrosoftStreamingAsync(message, sessionId, request.Policy, request.Content, cancellationToken)
                     .GetAsyncEnumerator(cancellationToken);
             }
             catch (OperationCanceledException)
@@ -835,12 +1015,24 @@ namespace LiveLink.Agent
 
                     if (completed)
                     {
-                        yield return new AgentEvent
+                        AgentEvent completion = new AgentEvent
                         {
                             Type = AgentEventType.Completed,
                             SessionId = sessionId,
                             Text = responseText.ToString()
                         };
+                        if (request.ResponseSchema != null)
+                        {
+                            AgentResult structured = StructuredOutput.Apply(request.ResponseSchema,
+                                new AgentResult { Success = true, Text = responseText.ToString() });
+                            if (!structured.Success)
+                            {
+                                completion.Type = AgentEventType.Failed;
+                                completion.Text = structured.Error;
+                                completion.FinishReason = structured.FinishReason;
+                            }
+                        }
+                        yield return completion;
                         yield break;
                     }
 
@@ -940,17 +1132,23 @@ namespace LiveLink.Agent
             }
         }
 
-        private static IDisposable CreateCapabilitySessionScope(
+        private IDisposable CreateCapabilitySessionScope(
             AgentSessionEntry entry,
-            string sessionId)
+            string sessionId,
+            AgentRunPolicy policy = null)
         {
-            if (entry.TrustedPrincipalId == null) return null;
+            bool a2a = entry.TrustedPrincipalId != null;
             return CapabilityAIFunction.BeginSessionScope(
-                AIIA.Core.Capabilities.CapabilityOrigin.A2A,
-                entry.TrustedPrincipalId,
+                a2a ? AIIA.Core.Capabilities.CapabilityOrigin.A2A : AIIA.Core.Capabilities.CapabilityOrigin.InProcess,
+                a2a ? entry.TrustedPrincipalId : "embedded-agent",
                 sessionId,
-                entry.PrincipalIsAuthenticated,
-                entry.AllowA2AMutation);
+                a2a ? entry.PrincipalIsAuthenticated : true,
+                a2a ? entry.AllowA2AMutation && (policy?.AllowStateMutation ?? true) : (policy?.AllowStateMutation ?? true),
+                AgentId,
+                _roleId,
+                policy?.AllowExternalSideEffects ?? (policy?.AllowStateMutation ?? true),
+                _capabilityProfile,
+                _boundEntity);
         }
 
         private static void ValidateA2ABinding(AgentSessionEntry entry, A2ARequestContext request)
@@ -1034,7 +1232,10 @@ namespace LiveLink.Agent
 
             if (_chatHistoryProvider is FileChatHistoryProvider fileProvider)
             {
-                fileProvider.SetConversationId(session, sessionId);
+                string scopedSessionId = string.Equals(AgentId, "local-agent", StringComparison.Ordinal)
+                    ? sessionId
+                    : AgentId + ":" + sessionId;
+                fileProvider.SetConversationId(session, scopedSessionId);
                 return;
             }
 
@@ -1093,13 +1294,41 @@ namespace LiveLink.Agent
             return response.Text;
         }
 
+        private static IList<AgentContentPart> CreateContentFromA2AParts(IReadOnlyList<A2APart> parts)
+        {
+            var content = new List<AgentContentPart>();
+            if (parts == null) return content;
+            foreach (A2APart part in parts)
+            {
+                if (part.Kind == PartKind.Text) content.Add(AgentContentPart.FromText(part.Text));
+                else if (part.Kind == PartKind.Data)
+                    content.Add(AgentContentPart.FromJson(part.Data is System.Text.Json.JsonElement json
+                        ? json.GetRawText() : JsonSerializer.Serialize(part.Data)));
+                else if (part.Raw != null)
+                {
+                    AgentContentKind kind = part.MediaType != null && part.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase)
+                        ? AgentContentKind.Audio : AgentContentKind.Image;
+                    content.Add(AgentContentPart.FromBytes(kind, part.MediaType ?? "application/octet-stream", part.Raw, part.Filename));
+                }
+                else if (part.Url != null)
+                {
+                    content.Add(AgentContentPart.FromJson(JsonSerializer.Serialize(new
+                    {
+                        url = part.Url, mediaType = part.MediaType, filename = part.Filename
+                    }), part.Filename));
+                }
+            }
+            return content;
+        }
+
         private async Task<string> SendMessageAsync(
             string message,
             string sessionId,
             CancellationToken cancellationToken,
-            A2ARequestContext a2aContext = null)
+            A2ARequestContext a2aContext = null,
+            IList<AgentContentPart> requestContent = null)
         {
-            AgentResponse response = await RunMicrosoftAsync(message, sessionId, cancellationToken, a2aContext)
+            AgentResponse response = await RunMicrosoftAsync(message, sessionId, cancellationToken, a2aContext, requestContent: requestContent)
                 .ConfigureAwait(false);
             return response.Text;
         }
@@ -1145,6 +1374,11 @@ namespace LiveLink.Agent
 
             _turnCancelledByUser = false;
             _turnCts = cts;
+            if (_turnClient != null)
+            {
+                RunBackgroundTask(() => RunScriptedTurnAsync(message, cts));
+                return;
+            }
             RunBackgroundTask(() => RunTurnAsync(message, cts.Token));
         }
 
@@ -1402,7 +1636,7 @@ namespace LiveLink.Agent
                     ServerName = "AIIA Unity Capability Provider",
                     ServerVersion = "1.0"
                 };
-                IReadOnlyList<AITool> tools = CapabilityToolFactory.CreateTools(
+                IReadOnlyList<AITool> tools = await CapabilityToolFactory.CreateToolsAsync(
                     _liveLinkManager.Capabilities,
                     _config.AllowSceneMutationTools,
                     cancellationToken);
@@ -1852,8 +2086,7 @@ namespace LiveLink.Agent
         private void RegisterChatHandler()
         {
             if (_liveLinkManager == null) return;
-
-            _liveLinkManager.SetChatStreamHandler((messageJson, ct) => HandleChatStreamAsync(messageJson, ct));
+            AgentChatRouter.Register(_liveLinkManager, AgentId, (messageJson, ct) => HandleChatStreamAsync(messageJson, ct));
         }
 
         private async IAsyncEnumerable<string> HandleChatStreamAsync(

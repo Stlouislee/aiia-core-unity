@@ -108,7 +108,7 @@ namespace AIIA.Core.Tests
         }
 
         [Fact]
-        public async Task MutationRetryRequiresExplicitPolicyAndRetainsIdempotencyKey()
+        public async Task UnknownMutationIsNotRetriedByIdempotencyKeyAlone()
         {
             int calls = 0;
             var observedKeys = new List<string>();
@@ -128,9 +128,9 @@ namespace AIIA.Core.Tests
 
             CapabilityResult result = await runtime.InvokeAsync(request, default);
 
-            Assert.True(result.Success);
-            Assert.Equal(2, calls);
-            Assert.Equal(new[] { "operation-123", "operation-123" }, observedKeys);
+            Assert.Equal(CapabilityOutcome.Unknown, result.Outcome);
+            Assert.Equal(1, calls);
+            Assert.Equal(new[] { "operation-123" }, observedKeys);
         }
 
         [Fact]

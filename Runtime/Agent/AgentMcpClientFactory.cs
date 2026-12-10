@@ -45,17 +45,27 @@ namespace LiveLink.Agent
                         _allowMutation && (session == null || session.AllowMutation) ? "true" : "false");
                     if (session != null)
                     {
-                        request.Headers.Add("X-AIIA-Origin", "a2a");
+                        request.Headers.Add("X-AIIA-Origin",
+                            session.Origin == AIIA.Core.Capabilities.CapabilityOrigin.A2A ? "a2a" : "in-process");
                         request.Headers.Add("X-AIIA-Principal", EncodeMetadata(session.PrincipalId));
                         request.Headers.Add("X-AIIA-Session-Id", EncodeMetadata(session.SessionId));
+                        request.Headers.Add("X-AIIA-Agent-Id", EncodeMetadata(session.AgentId));
+                        request.Headers.Add("X-AIIA-Role-Id", EncodeMetadata(session.RoleId));
+                        request.Headers.Add("X-AIIA-Allow-External-Side-Effects",
+                            session.AllowMutation && session.AllowExternalSideEffects ? "true" : "false");
                         if (!session.IsAuthenticated) request.Headers.Add("X-AIIA-Anonymous", "true");
+                    }
+                    else
+                    {
+                        request.Headers.Add("X-AIIA-Allow-External-Side-Effects",
+                            _allowMutation ? "true" : "false");
                     }
                 }
                 return base.SendAsync(request, cancellationToken);
             }
 
             private static string EncodeMetadata(string value) =>
-                Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(value ?? string.Empty));
         }
 
         internal static Task<McpClient> CreateLocalClientAsync(

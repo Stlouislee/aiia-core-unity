@@ -409,6 +409,14 @@ namespace LiveLink.Tools
             return false;
         }
 
+        public static bool TryCreateReflectedTool(MethodInfo method, LiveLinkToolAttribute attribute, out LiveLinkToolDescriptor descriptor)
+        {
+            descriptor = null;
+            if (method == null || attribute == null) return false;
+            descriptor = CreateDescriptor(method.DeclaringType, method, attribute);
+            return descriptor != null;
+        }
+
         private static LiveLinkToolDescriptor CreateDescriptor(Type declaringType, MethodInfo method, LiveLinkToolAttribute attribute)
         {
             string toolName = attribute.Name != null ? attribute.Name.Trim() : string.Empty;
@@ -421,7 +429,7 @@ namespace LiveLink.Tools
             object target = null;
             if (!isStatic)
             {
-                Debug.LogWarning("[LiveLink-MCP] Ignoring non-static tool method. Use static methods for dynamic tools: " + declaringType.FullName + "." + method.Name);
+                Debug.LogWarning("[LiveLink-MCP] Ignoring non-static tool method. Register an instance action with LiveLinkManager.InstanceActions instead: " + declaringType.FullName + "." + method.Name);
                 return null;
             }
             var descriptor = new LiveLinkToolDescriptor

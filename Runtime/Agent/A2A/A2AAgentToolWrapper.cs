@@ -67,6 +67,14 @@ namespace LiveLink.Agent.A2A
                     ["required"] = new[] { "message" }
                 };
 
+                ((Dictionary<string, object>)schema["properties"])["taskId"] = new Dictionary<string, string>
+                {
+                    ["type"] = "string", ["description"] = "Optional task id from a pending A2A turn"
+                };
+                ((Dictionary<string, object>)schema["properties"])["contextId"] = new Dictionary<string, string>
+                {
+                    ["type"] = "string", ["description"] = "Matching context id for a pending A2A turn"
+                };
                 string json = JsonSerializer.Serialize(schema, s_argumentJsonOptions);
                 return JsonSerializer.Deserialize<JsonElement>(json);
             }
@@ -89,7 +97,8 @@ namespace LiveLink.Agent.A2A
 
             try
             {
-                A2AMessage a2aMessage = A2AMessage.CreateUserTextMessage(message);
+                A2AMessage a2aMessage = A2AMessage.CreateUserTextMessage(message, GetStringArgument(arguments, "contextId"));
+                a2aMessage.TaskId = GetStringArgument(arguments, "taskId");
 
                 bool canStream = _enableStreaming
                     && _agentCard?.Capabilities?.Streaming == true;
@@ -107,8 +116,8 @@ namespace LiveLink.Agent.A2A
                 // Extract text from whichever payload is present
                 if (result?.Message != null)
                     return ExtractText(result.Message);
-                if (result?.Task?.Status?.Message != null)
-                    return ExtractText(result.Task.Status.Message);
+                if (result?.Task != null)
+                    return DescribeTask(result.Task);
                 return string.Empty;
             }
             catch (OperationCanceledException)
@@ -127,7 +136,7 @@ namespace LiveLink.Agent.A2A
 
         // ──────────────────────── private helpers ────────────────────────
 
-        private async Task<string> InvokeStreamingAsync(
+        private async Task<object> InvokeStreamingAsync(
             A2AMessage message,
             CancellationToken cancellationToken)
         {
@@ -143,6 +152,17 @@ namespace LiveLink.Agent.A2A
             for (int i = 1; i < events.Count; i++)
             {
                 A2AStreamResponse evt = events[i];
+                if (evt.StatusUpdate?.Status != null &&
+                    (evt.StatusUpdate.Status.State == A2ATaskState.InputRequired ||
+                     evt.StatusUpdate.Status.State == A2ATaskState.AuthRequired))
+                {
+                    return DescribeTask(new A2ATask
+                    {
+                        Id = evt.StatusUpdate.TaskId ?? evt.Task?.Id,
+                        ContextId = evt.StatusUpdate.ContextId ?? evt.Task?.ContextId,
+                        Status = evt.StatusUpdate.Status
+                    });
+                }
                 if (evt.StatusUpdate?.Status?.Message != null)
                 {
                     string text = ExtractText(evt.StatusUpdate.Status.Message);
@@ -161,6 +181,51 @@ namespace LiveLink.Agent.A2A
             }
 
             return artifactText.Length > 0 ? artifactText.ToString() : taskMessage;
+        }
+
+        private static object DescribeTask(A2ATask task)
+        {
+            A2ATaskState state = task?.Status?.State ?? A2ATaskState.Unspecified;
+            string taskId = task?.Id;
+            string contextId = task?.ContextId;
+            string message = ExtractText(task?.Status?.Message);
+            if (state == A2ATaskState.InputRequired || state == A2ATaskState.AuthRequired)
+            {
+                return SerializeResult(new
+                {
+                    isError = true,
+                    taskId,
+                    contextId,
+                    outcome = state == A2ATaskState.InputRequired ? "input_required" : "auth_required",
+                    question = message
+                });
+            }
+            if (state != A2ATaskState.Completed)
+            {
+                return SerializeResult(new
+                {
+                    isError = true,
+                    taskId,
+                    contextId,
+                    outcome = state.ToString(),
+                    message
+                });
+            }
+            if (!string.IsNullOrEmpty(message)) return message;
+            if (task.Artifacts == null) return string.Empty;
+            var parts = new StringBuilder();
+            foreach (A2AArtifact artifact in task.Artifacts)
+            {
+                if (artifact?.Parts == null) continue;
+                foreach (A2APart part in artifact.Parts)
+                    if (part.Kind == PartKind.Text) parts.Append(part.Text);
+            }
+            return parts.ToString();
+        }
+
+        private static JsonElement SerializeResult(object payload)
+        {
+            return JsonSerializer.SerializeToElement(payload, s_argumentJsonOptions);
         }
 
         private static string ExtractText(A2AMessage message)

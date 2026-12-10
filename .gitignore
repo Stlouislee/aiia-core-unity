@@ -9,3 +9,4 @@ Tests~/Security.Tests/obj/
 Editor/Tools/Tests~/bin/
 Editor/Tools/Tests~/obj/
 Artifacts/
+Samples~/PythonClient/__pycache__/

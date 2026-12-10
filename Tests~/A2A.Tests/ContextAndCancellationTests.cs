@@ -54,7 +54,7 @@ namespace A2A.Tests
 
             using (JsonDocument document = JsonDocument.Parse(requestBody))
             {
-                Assert.Equal("ctx-client", document.RootElement.GetProperty("contextId").GetString());
+                Assert.False(document.RootElement.TryGetProperty("contextId", out JsonElement _));
                 Assert.Equal("ctx-client", document.RootElement
                     .GetProperty("params").GetProperty("message").GetProperty("contextId").GetString());
             }
@@ -89,7 +89,6 @@ namespace A2A.Tests
                         });
 
                     Assert.Null(response.Error);
-                    Assert.Equal("ctx-host", response.ContextId);
                     A2ASendMessageResult result = response.Result.Value
                         .Deserialize<A2ASendMessageResult>(JsonOptions);
                     Assert.Equal("ctx-host", result.Message.ContextId);

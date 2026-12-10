@@ -1,8 +1,8 @@
 {
   "name": "com.livelink.core",
   "version": "2.0.0",
-  "displayName": "Unity LiveLink",
-  "description": "A capability-driven AI agent runtime for Unity with direct in-process tools, MCP, A2A and WebSocket connectivity.",
+  "displayName": "AIIA for Unity",
+  "description": "Agentic Application SDK for interactive Unity apps. Agents perceive context, react to events, and act through governed capabilities. Quest and XR device runs are not supported claims.",
   "unity": "6000.2",
   "unityRelease": "14f1",
   "documentationUrl": "https://github.com/Stlouislee/aiia-core-unity#readme",
@@ -10,16 +10,38 @@
   "licensesUrl": "https://github.com/Stlouislee/aiia-core-unity/blob/main/LICENSE",
   "dependencies": {
     "com.unity.nuget.newtonsoft-json": "3.0.2",
-    "com.unity.modules.physics": "1.0.0"
+    "com.unity.modules.physics": "1.0.0",
+    "com.unity.modules.imageconversion": "1.0.0"
   },
   "keywords": [
-    "livelink",
-    "websocket",
-    "bridge",
-    "networking",
-    "external",
-    "python",
-    "api"
+    "ai-agents",
+    "game-ai",
+    "simulation",
+    "education",
+    "digital-twin",
+    "livelink"
+  ],
+  "samples": [
+    {
+      "displayName": "Hello Agent",
+      "description": "In-app chat panel and a keyless scripted client.",
+      "path": "Samples~/HelloAgent"
+    },
+    {
+      "displayName": "Tutor Lite",
+      "description": "Event to context to structured feedback.",
+      "path": "Samples~/TutorLite"
+    },
+    {
+      "displayName": "Scene Design Copilot",
+      "description": "Plan, approve, apply and cancel a scene edit.",
+      "path": "Samples~/SceneDesignCopilot"
+    },
+    {
+      "displayName": "Multi-agent Simulation",
+      "description": "Teacher, student and robot scope isolation.",
+      "path": "Samples~/MultiAgent"
+    }
   ],
   "author": {
     "name": "LiveLink Team",

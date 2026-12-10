@@ -25,6 +25,29 @@ namespace AIIA.Core.Capabilities
             new List<ICapabilityExecutionPolicy>();
         private readonly ICapabilityRetryPolicy _retryPolicy;
         private readonly ICapabilityResultCache _resultCache;
+        private readonly List<ICapabilityInterceptor> _interceptors = new List<ICapabilityInterceptor>();
+        private IApprovalProvider _approvalProvider;
+        private TimeSpan _approvalTimeout = TimeSpan.FromSeconds(30);
+
+        public void AddInterceptor(ICapabilityInterceptor interceptor)
+        {
+            if (interceptor == null) throw new ArgumentNullException(nameof(interceptor));
+            lock (_sync) _interceptors.Add(interceptor);
+        }
+
+        public void SetApprovalProvider(IApprovalProvider provider, TimeSpan? timeout = null)
+        {
+            lock (_sync)
+            {
+                _approvalProvider = provider;
+                if (timeout.HasValue)
+                {
+                    if (timeout.Value <= TimeSpan.Zero)
+                        throw new ArgumentOutOfRangeException(nameof(timeout), "Approval timeout must be positive.");
+                    _approvalTimeout = timeout.Value;
+                }
+            }
+        }
 
         public CapabilityRuntime(
             IEnumerable<ICapabilityExecutionPolicy> policies = null,
@@ -88,6 +111,8 @@ namespace AIIA.Core.Capabilities
                         continue;
                     if (!IsAllowed(descriptor, context, out _))
                         continue;
+                    if (EvaluateInterceptors(descriptor, null, context, true).Kind == CapabilityInterceptKind.Deny)
+                        continue;
                     result.Add(descriptor);
                 }
             }
@@ -136,24 +161,68 @@ namespace AIIA.Core.Capabilities
                 ? binding.BindInvocation(request.Context, out invoke)
                 : GetProviderCapabilities(registration.Provider, request.Context);
             descriptors = descriptors ?? Array.Empty<CapabilityDescriptor>();
-            CapabilityDescriptor descriptor = null;
-            for (int i = 0; i < descriptors.Count; i++)
+            CapabilityDescriptor descriptor = FindDescriptor(descriptors, request.Id, registration.DeviceId);
+
+            if (descriptor == null)
             {
-                if (descriptors[i] != null &&
-                    string.Equals(descriptors[i].Id, request.Id, StringComparison.OrdinalIgnoreCase))
+                if (registration.Provider is IRefreshableCapabilityProvider refreshable &&
+                    registration.Provider is ICapabilityMissingReason missing &&
+                    missing.TryGetMissingReason(request.Context, request.Id, out string missingCode, out string missingMessage))
                 {
-                    descriptor = descriptors[i].Clone();
-                    descriptor.DeviceId = registration.DeviceId;
-                    break;
+                    try
+                    {
+                        await refreshable.RefreshIfStaleAsync(request.Context, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception)
+                    {
+                        return CapabilityResult.Error(missingCode, missingMessage);
+                    }
+                    descriptors = registration.Provider is ICapabilityInvocationBinding rebound
+                        ? rebound.BindInvocation(request.Context, out invoke)
+                        : GetProviderCapabilities(registration.Provider, request.Context);
+                    descriptor = FindDescriptor(descriptors, request.Id, registration.DeviceId);
+                    if (descriptor == null)
+                        return CapabilityResult.Error(missingCode, missingMessage);
+                }
+                else
+                {
+                    return CapabilityResult.Error(CapabilityErrorCodes.NotFound,
+                        "Capability '" + request.Id + "' was not found on device '" + targetAddress.DeviceId + "'.");
                 }
             }
 
-            if (descriptor == null)
-                return CapabilityResult.Error(CapabilityErrorCodes.NotFound,
-                    "Capability '" + request.Id + "' was not found on device '" + targetAddress.DeviceId + "'.");
-
             if (!IsAllowed(descriptor, request.Context, out string denialReason))
                 return CapabilityResult.Error(CapabilityErrorCodes.PermissionDenied, denialReason);
+
+            CapabilityInterceptDecision intercept = await EvaluateInterceptorsAsync(
+                descriptor, request, cancellationToken).ConfigureAwait(false);
+            if (intercept.Kind != CapabilityInterceptKind.Deny &&
+                intercept.Kind != CapabilityInterceptKind.RequireApproval &&
+                HighRiskMutation.RequiresApproval(descriptor.Id ?? request.Id))
+            {
+                intercept = CapabilityInterceptDecision.RequireApproval("High-risk mutation requires approval.");
+            }
+            if (intercept.Kind == CapabilityInterceptKind.Deny)
+            {
+                await ObserveAsync(descriptor, request, intercept.Kind.ToString(), intercept.Reason, null, cancellationToken)
+                    .ConfigureAwait(false);
+                return CapabilityResult.Error(CapabilityErrorCodes.PermissionDenied, intercept.Reason);
+            }
+            if (intercept.Kind == CapabilityInterceptKind.RequireApproval)
+            {
+                CapabilityResult denied = await ResolveApprovalAsync(descriptor, request, intercept, cancellationToken)
+                    .ConfigureAwait(false);
+                if (denied != null)
+                {
+                    await ObserveAsync(descriptor, request, "Deny", denied.ErrorMessage, denied, cancellationToken)
+                        .ConfigureAwait(false);
+                    return denied;
+                }
+            }
 
             // A context-aware provider may switch its backing connection within one registration.
             ICapabilityResultCache cache = registration.Provider is ICapabilityContextAwareProvider
@@ -193,6 +262,11 @@ namespace AIIA.Core.Capabilities
                 completedAttempts++;
                 if (result != null && result.Success)
                     cache?.Store(registration.DeviceId, descriptor, request, result);
+                if (completedAttempts == 1)
+                {
+                    await ObserveAsync(descriptor, request, "Allow", null, result, cancellationToken)
+                        .ConfigureAwait(false);
+                }
 
                 TimeSpan? retryDelay;
                 if (!TryGetRetryDelay(descriptor, request, result, completedAttempts, out retryDelay))
@@ -217,6 +291,11 @@ namespace AIIA.Core.Capabilities
             if (_retryPolicy == null || result == null || result.Success)
                 return false;
 
+            // An idempotency key does not prove that a provider honors idempotency. In particular,
+            // a legacy provider can receive then ignore the key. Unknown mutations must not replay.
+            if (descriptor.Effect != CapabilityEffect.ReadOnly &&
+                result.Outcome == CapabilityOutcome.Unknown)
+                return false;
             // A policy is an explicit opt-in, never blanket permission to repeat a mutation.
             if (descriptor.Effect != CapabilityEffect.ReadOnly &&
                 string.IsNullOrWhiteSpace(request.IdempotencyKey))
@@ -265,6 +344,25 @@ namespace AIIA.Core.Capabilities
                 return await invocation.ConfigureAwait(false)
                     ?? CapabilityResult.Error(CapabilityErrorCodes.ExecutionFailed, "Provider returned no result.");
             }
+        }
+
+        private static CapabilityDescriptor FindDescriptor(
+            IReadOnlyList<CapabilityDescriptor> descriptors,
+            string capabilityId,
+            string deviceId)
+        {
+            if (descriptors == null) return null;
+            for (int i = 0; i < descriptors.Count; i++)
+            {
+                if (descriptors[i] != null &&
+                    string.Equals(descriptors[i].Id, capabilityId, StringComparison.OrdinalIgnoreCase))
+                {
+                    CapabilityDescriptor descriptor = descriptors[i].Clone();
+                    descriptor.DeviceId = deviceId;
+                    return descriptor;
+                }
+            }
+            return null;
         }
 
         private static IReadOnlyList<CapabilityDescriptor> GetProviderCapabilities(
@@ -316,15 +414,7 @@ namespace AIIA.Core.Capabilities
                 Target = request.Target,
                 ArgumentsJson = request.ArgumentsJson,
                 TimeoutMilliseconds = request.TimeoutMilliseconds,
-                Context = new CapabilityCallContext
-                {
-                    Origin = context.Origin,
-                    PrincipalId = context.PrincipalId,
-                    SessionId = context.SessionId,
-                    IsAuthenticated = context.IsAuthenticated,
-                    AllowStateMutation = context.AllowStateMutation,
-                    AllowExternalSideEffects = context.AllowExternalSideEffects
-                },
+                Context = context.Clone(),
                 RequestId = request.RequestId,
                 IdempotencyKey = request.IdempotencyKey
             };
@@ -337,6 +427,184 @@ namespace AIIA.Core.Capabilities
                 CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);
+        }
+
+        private CapabilityInterceptDecision EvaluateInterceptors(
+            CapabilityDescriptor descriptor,
+            CapabilityRequest request,
+            CapabilityCallContext context,
+            bool isDiscovery)
+        {
+            ICapabilityInterceptor[] interceptors = SnapshotInterceptors();
+            var interceptContext = new CapabilityInterceptContext
+            {
+                Descriptor = descriptor,
+                Request = request,
+                CallContext = context,
+                IsDiscovery = isDiscovery
+            };
+            CapabilityInterceptDecision approval = null;
+            for (int i = 0; i < interceptors.Length; i++)
+            {
+                CapabilityInterceptDecision decision = interceptors[i].Evaluate(interceptContext);
+                if (decision == null || decision.Kind == CapabilityInterceptKind.Allow)
+                    continue;
+                if (decision.Kind == CapabilityInterceptKind.Deny)
+                    return decision;
+                approval = decision;
+            }
+            return approval ?? CapabilityInterceptDecision.Allow();
+        }
+
+        private static void ObserveDetachedApproval(Task<bool> approval)
+        {
+            _ = approval.ContinueWith(
+                task => { _ = task.Exception; },
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+
+        private async Task<CapabilityInterceptDecision> EvaluateInterceptorsAsync(
+            CapabilityDescriptor descriptor,
+            CapabilityRequest request,
+            CancellationToken cancellationToken)
+        {
+            ICapabilityInterceptor[] interceptors = SnapshotInterceptors();
+            var interceptContext = new CapabilityInterceptContext
+            {
+                Descriptor = descriptor,
+                Request = request,
+                CallContext = request.Context,
+                IsDiscovery = false
+            };
+            var approvals = new List<CapabilityInterceptDecision>();
+            for (int i = 0; i < interceptors.Length; i++)
+            {
+                CapabilityInterceptDecision decision = await interceptors[i]
+                    .BeforeAsync(interceptContext, cancellationToken)
+                    .ConfigureAwait(false);
+                if (decision == null || decision.Kind == CapabilityInterceptKind.Allow)
+                    continue;
+                if (decision.Kind == CapabilityInterceptKind.Deny)
+                    return decision;
+                approvals.Add(decision);
+            }
+            return approvals.Count == 0
+                ? CapabilityInterceptDecision.Allow()
+                : approvals[approvals.Count - 1];
+        }
+
+        private async Task<CapabilityResult> ResolveApprovalAsync(
+            CapabilityDescriptor descriptor,
+            CapabilityRequest request,
+            CapabilityInterceptDecision decision,
+            CancellationToken cancellationToken)
+        {
+            IApprovalProvider provider;
+            TimeSpan timeout;
+            lock (_sync)
+            {
+                provider = _approvalProvider;
+                timeout = _approvalTimeout;
+            }
+            if (provider == null)
+            {
+                return CapabilityResult.Error(
+                    CapabilityErrorCodes.ApprovalRequired,
+                    "Capability '" + descriptor.Id + "' requires approval, and no approval provider is configured.");
+            }
+
+            using (var timeoutCts = new CancellationTokenSource(timeout))
+            using (var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token))
+            {
+                bool approved;
+                Task<bool> approvalTask = null;
+                try
+                {
+                    approvalTask = provider.ApproveAsync(new CapabilityApprovalRequest
+                    {
+                        ApprovalId = string.IsNullOrWhiteSpace(request.RequestId)
+                            ? Guid.NewGuid().ToString("N")
+                            : request.RequestId,
+                        Descriptor = descriptor,
+                        Request = request,
+                        Reason = decision.Reason
+                    }, linked.Token);
+                    approvalTask = approvalTask ?? Task.FromResult(false);
+                    Task deadline = Task.Delay(Timeout.Infinite, linked.Token);
+                    Task completed = await Task.WhenAny(approvalTask, deadline).ConfigureAwait(false);
+                    if (completed != approvalTask)
+                    {
+                        ObserveDetachedApproval(approvalTask);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        approved = false;
+                    }
+                    else
+                    {
+                        approved = await approvalTask.ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    approved = false;
+                }
+                if (approved) return null;
+                return CapabilityResult.Error(
+                    CapabilityErrorCodes.ApprovalDenied,
+                    "Capability '" + descriptor.Id + "' was not approved.");
+            }
+        }
+
+        private async Task ObserveAsync(
+            CapabilityDescriptor descriptor,
+            CapabilityRequest request,
+            string decision,
+            string reason,
+            CapabilityResult result,
+            CancellationToken cancellationToken)
+        {
+            ICapabilityInterceptor[] interceptors = SnapshotInterceptors();
+            if (interceptors.Length == 0) return;
+            var record = new CapabilityInvocationRecord
+            {
+                RequestId = request.RequestId,
+                AgentId = request.Context == null ? null : request.Context.AgentId,
+                PrincipalId = request.Context == null ? null : request.Context.PrincipalId,
+                SessionId = request.Context == null ? null : request.Context.SessionId,
+                CapabilityId = descriptor == null ? request.Id : descriptor.Id,
+                ArgumentsJson = request.ArgumentsJson,
+                Decision = decision,
+                DecisionReason = reason,
+                Success = result != null && result.Success,
+                ErrorCode = result == null ? null : result.ErrorCode,
+                OutputJson = result == null ? null : result.OutputJson
+            };
+            for (int i = 0; i < interceptors.Length; i++)
+            {
+                try
+                {
+                    await interceptors[i].AfterAsync(record, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    // An audit sink must not hide the capability result.
+                }
+            }
+        }
+
+        private ICapabilityInterceptor[] SnapshotInterceptors()
+        {
+            lock (_sync)
+            {
+                var snapshot = new ICapabilityInterceptor[_interceptors.Count];
+                _interceptors.CopyTo(snapshot, 0);
+                return snapshot;
+            }
         }
     }
 }

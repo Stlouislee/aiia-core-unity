@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using AIIA.Core.Actions;
 using AIIA.Core.Capabilities;
 using LiveLink.Network;
 using LiveLink.Tools;
@@ -32,9 +33,8 @@ namespace LiveLink.Capabilities
         {
             if (!MainThreadDispatcher.IsMainThread)
             {
-                return _manager.PlatformServices.Scheduler
-                    .ExecuteAsync(DiscoverOnMainThread, CancellationToken.None)
-                    .GetAwaiter().GetResult();
+                throw new InvalidOperationException(
+                    "Unity capability discovery must run on the main thread. Use EmbeddedAgentRuntime's tool factory or an explicit main-thread dispatcher. Returning an empty list would hide a discovery failure as missing capabilities.");
             }
             return DiscoverOnMainThread();
         }
@@ -101,6 +101,34 @@ namespace LiveLink.Capabilities
             IReadOnlyList<CapabilityDescriptor> sceneCapabilities = _sceneService.Describe();
             foreach (CapabilityDescriptor descriptor in sceneCapabilities)
                 byId[descriptor.Id] = descriptor;
+            foreach (InstanceActionRegistration action in _manager.InstanceActions.List())
+            {
+                byId[action.CapabilityId] = new CapabilityDescriptor
+                {
+                    Id = action.CapabilityId,
+                    Description = action.Description ?? action.ActionId,
+                    InputSchema = action.InputSchema ?? "{\"type\":\"object\",\"properties\":{}}",
+                    Affinity = ExecutionAffinity.MainThread,
+                    Effect = action.IsMutation ? CapabilityEffect.StateMutation : CapabilityEffect.ReadOnly,
+                    ProviderId = "unity-instance-action"
+                };
+            }
+            byId["get_action_status"] = new CapabilityDescriptor
+            {
+                Id = "get_action_status",
+                Description = "Read the status of a previously started action by action_id.",
+                InputSchema = "{\"type\":\"object\",\"properties\":{\"action_id\":{\"type\":\"string\"}},\"required\":[\"action_id\"]}",
+                Effect = CapabilityEffect.ReadOnly,
+                ProviderId = "unity-action-runtime"
+            };
+            byId["cancel_action"] = new CapabilityDescriptor
+            {
+                Id = "cancel_action",
+                Description = "Cancel a running action by its required action_id.",
+                InputSchema = "{\"type\":\"object\",\"properties\":{\"action_id\":{\"type\":\"string\"}},\"required\":[\"action_id\"]}",
+                Effect = CapabilityEffect.StateMutation,
+                ProviderId = "unity-action-runtime"
+            };
             return new List<CapabilityDescriptor>(byId.Values);
         }
 
@@ -146,6 +174,8 @@ namespace LiveLink.Capabilities
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            CapabilityResult actionResult = TryInvokeAction(request, cancellationToken);
+            if (actionResult != null) return actionResult;
             var arguments = string.IsNullOrWhiteSpace(request.ArgumentsJson)
                 ? new JObject()
                 : JObject.Parse(request.ArgumentsJson);
@@ -187,6 +217,10 @@ namespace LiveLink.Capabilities
                 {
                     MainThreadDispatcher.LogErrorSafe(
                         "[LiveLink] Dynamic capability '" + request.Id + "' failed: " + ex);
+                    if (dynamicTool.IsMutation)
+                        return CapabilityResult.Unknown(CapabilityErrorCodes.OutcomeUnknown,
+                            "The mutation tool may have changed the scene before failing: " + ex.Message);
+                    if (ex is OperationCanceledException) throw;
                     return CapabilityResult.Error(
                         CapabilityErrorCodes.ExecutionFailed,
                         ex.GetType().Name + ": " + ex.Message);
@@ -364,6 +398,56 @@ namespace LiveLink.Capabilities
             JToken token = arguments?[name];
             if (token == null) return defaultValue;
             return int.TryParse(token.ToString(), out int value) ? value : defaultValue;
+        }
+
+        private CapabilityResult TryInvokeAction(CapabilityRequest request, CancellationToken cancellationToken)
+        {
+            if (string.Equals(request.Id, "get_action_status", StringComparison.OrdinalIgnoreCase))
+            {
+                string actionId = ReadArgument(request.ArgumentsJson, "action_id");
+                ActionHandle handle;
+                if (!_manager.Actions.TryGet(actionId, out handle))
+                    return CapabilityResult.Error(CapabilityErrorCodes.NotFound, "Action was not found.");
+                return CapabilityResult.Ok(SerializeHandle(handle));
+            }
+            if (string.Equals(request.Id, "cancel_action", StringComparison.OrdinalIgnoreCase))
+            {
+                string actionId = ReadArgument(request.ArgumentsJson, "action_id");
+                bool cancelled = _manager.Actions.Cancel(actionId);
+                return CapabilityResult.Ok("{\"cancelled\":" + (cancelled ? "true" : "false") + "}");
+            }
+            foreach (InstanceActionRegistration action in _manager.InstanceActions.List())
+            {
+                if (!string.Equals(action.CapabilityId, request.Id, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (action.IsAlive != null && !action.IsAlive())
+                {
+                    return CapabilityResult.Error(
+                        CapabilityErrorCodes.Unavailable,
+                        "Instance '" + action.InstanceId + "' is no longer available.");
+                }
+                ActionHandle handle = _manager.Actions.Start(
+                    action.ActionId,
+                    action.InstanceId,
+                    request.ArgumentsJson,
+                    action.Invoke,
+                    cancellationToken);
+                return CapabilityResult.Ok(SerializeHandle(handle));
+            }
+            return null;
+        }
+
+        private static string SerializeHandle(ActionHandle handle)
+        {
+            return "{\"action_id\":\"" + handle.ActionId + "\",\"state\":\"" + handle.State +
+                "\",\"progress\":" + handle.Progress.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
+        }
+
+        private static string ReadArgument(string json, string name)
+        {
+            if (string.IsNullOrWhiteSpace(json) || string.IsNullOrWhiteSpace(name)) return null;
+            try { return Newtonsoft.Json.Linq.JObject.Parse(json)[name]?.Value<string>(); }
+            catch (Newtonsoft.Json.JsonException) { return null; }
         }
     }
 

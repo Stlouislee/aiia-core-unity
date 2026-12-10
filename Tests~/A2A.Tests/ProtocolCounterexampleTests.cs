@@ -20,12 +20,23 @@ public sealed class ProtocolCounterexampleTests
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     };
 
+    [Fact]
+    public async Task Client_AllowsResponseWithoutVersionHeader()
+    {
+        var handler = new RawHandler(_ => JsonResponse(
+            "{\"jsonrpc\":\"2.0\",\"id\":\"r\",\"result\":{}}", null));
+        using var client = new A2AClient(Endpoint, handler);
+        A2ASendMessageResult result = await client.SendMessageAsync(A2AMessage.CreateUserTextMessage("hello"));
+        Assert.NotNull(result);
+        Assert.Null(result.Message);
+        Assert.Null(result.Task);
+    }
+
     [Theory]
-    [InlineData(null)]
     [InlineData("0.3")]
     [InlineData("1.1")]
     [InlineData("2.0")]
-    public async Task Client_RejectsMissingOrIncompatibleResponseVersion(string version)
+    public async Task Client_RejectsIncompatibleResponseVersion(string version)
     {
         var handler = new RawHandler(_ => JsonResponse("{\"jsonrpc\":\"2.0\",\"id\":\"r\",\"result\":{}}", version));
         using var client = new A2AClient(Endpoint, handler);
@@ -96,7 +107,7 @@ public sealed class ProtocolCounterexampleTests
                 new A2AInterface { ProtocolBinding = "JSONRPC", ProtocolVersion = "2.0", Url = Endpoint.AbsoluteUri }
             }
         };
-        Assert.Throws<A2AVersionNotSupportedException>(() => A2AClient.SelectJsonRpcEndpoint(Endpoint, card));
+        Assert.Throws<NotSupportedException>(() => A2AClient.SelectJsonRpcEndpoint(Endpoint, card));
     }
 
     [Theory]

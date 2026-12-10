@@ -1,5 +1,7 @@
 # AIIA 架构重构执行清单
 
+> 产品路线图：Agentic Application SDK 的实现 backlog 见 [`PRODUCT_TODO.md`](PRODUCT_TODO.md)，总 tracker 为 [#101](https://github.com/Stlouislee/aiia-core-unity/issues/101)。本文件保留为架构/生产整改基线。
+
 > 目标：在保留 Unity、C#、Microsoft Agent Framework、MCP、A2A、WebSocket 和现有 Inspector/API 兼容性的前提下，把系统从协议驱动的 LiveLink 桥逐步重构为能力驱动的 Agent Runtime。
 >
 > 完成标记仅表示代码与可在当前环境执行的验证已完成，不表示已经通过 Unity Player、IL2CPP 或真机验证。

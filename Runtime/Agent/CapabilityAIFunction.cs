@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using AIIA.Core.Agent;
 using AIIA.Core.Capabilities;
+using LiveLink;
 using Microsoft.Extensions.AI;
 
 namespace LiveLink.Agent
@@ -18,6 +20,11 @@ namespace LiveLink.Agent
             public string SessionId;
             public bool IsAuthenticated;
             public bool AllowMutation;
+            public bool AllowExternalSideEffects;
+            public AgentCapabilityProfile Profile;
+            public EntityRef BoundEntity;
+            public string AgentId;
+            public string RoleId;
         }
 
         private sealed class CallContextScope : IDisposable
@@ -49,7 +56,28 @@ namespace LiveLink.Agent
         private readonly bool _allowMutation;
         private readonly JsonElement _schema;
 
-        public override string Name => _descriptor.Id;
+        public override string Name => BuildToolName(_descriptor);
+
+        internal static string BuildToolName(CapabilityDescriptor descriptor)
+        {
+            if (descriptor == null || string.IsNullOrWhiteSpace(descriptor.Id))
+                return string.Empty;
+            if (string.IsNullOrWhiteSpace(descriptor.DeviceId) ||
+                string.Equals(descriptor.DeviceId, "local", StringComparison.OrdinalIgnoreCase))
+                return descriptor.Id;
+            return SanitizeToolToken(descriptor.DeviceId) + "__" + descriptor.Id;
+        }
+
+        private static string SanitizeToolToken(string value)
+        {
+            var builder = new System.Text.StringBuilder(value.Length);
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                builder.Append(char.IsLetterOrDigit(c) ? c : '_');
+            }
+            return builder.ToString();
+        }
         public override string Description => _descriptor.Description;
         public override JsonElement JsonSchema => _schema;
 
@@ -74,6 +102,21 @@ namespace LiveLink.Agent
             bool isAuthenticated,
             bool allowMutation)
         {
+            return BeginSessionScope(origin, principalId, sessionId, isAuthenticated, allowMutation, null, null);
+        }
+
+        internal static IDisposable BeginSessionScope(
+            CapabilityOrigin origin,
+            string principalId,
+            string sessionId,
+            bool isAuthenticated,
+            bool allowMutation,
+            string agentId,
+            string roleId,
+            bool allowExternalSideEffects = true,
+            AgentCapabilityProfile profile = null,
+            EntityRef boundEntity = null)
+        {
             if (string.IsNullOrWhiteSpace(principalId))
                 throw new ArgumentException("A trusted principal id is required.", nameof(principalId));
             return new CallContextScope(new SessionCallContext
@@ -82,7 +125,12 @@ namespace LiveLink.Agent
                 PrincipalId = principalId,
                 SessionId = sessionId ?? string.Empty,
                 IsAuthenticated = isAuthenticated,
-                AllowMutation = allowMutation
+                AllowMutation = allowMutation,
+                AllowExternalSideEffects = allowExternalSideEffects,
+                Profile = profile,
+                BoundEntity = boundEntity == null ? null : boundEntity.Clone(),
+                AgentId = agentId,
+                RoleId = roleId
             });
         }
 
@@ -90,12 +138,58 @@ namespace LiveLink.Agent
             AIFunctionArguments arguments,
             CancellationToken cancellationToken)
         {
+            if (!MainThreadDispatcher.IsMainThread)
+            {
+                return await MainThreadDispatcher.ExecuteAsync(
+                    async ct => await InvokeCoreOnAnyThreadAsync(arguments, ct).ConfigureAwait(false),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            return await InvokeCoreOnAnyThreadAsync(arguments, cancellationToken).ConfigureAwait(false);
+        }
+
+        private async ValueTask<object> InvokeCoreOnAnyThreadAsync(
+            AIFunctionArguments arguments,
+            CancellationToken cancellationToken)
+        {
+            SessionCallContext session = s_sessionContext.Value;
+            if (session != null && session.Profile != null &&
+                !session.Profile.IsCapabilityAllowed(_descriptor.Id, _descriptor.Effect))
+            {
+                return JsonSerializer.Deserialize<JsonElement>(JsonSerializer.Serialize(new
+                {
+                    isError = true,
+                    error = "Agent profile denied capability '" + _descriptor.Id + "'.",
+                    code = CapabilityErrorCodes.PermissionDenied
+                }));
+            }
+            CapabilityCallContext callContext = CreateCallContext(arguments);
+            if (session != null && session.Profile != null && callContext.Entity != null &&
+                !session.Profile.IsEntityAllowed(callContext.Entity.EntityId))
+            {
+                return JsonSerializer.Deserialize<JsonElement>(JsonSerializer.Serialize(new
+                {
+                    isError = true,
+                    error = "Agent profile denied entity '" + callContext.Entity.EntityId + "'.",
+                    code = CapabilityErrorCodes.PermissionDenied
+                }));
+            }
+            string budgetReason;
+            if (!AgentRunBudget.TryConsumeToolCall(DateTimeOffset.UtcNow, out budgetReason))
+            {
+                return JsonSerializer.Deserialize<JsonElement>(JsonSerializer.Serialize(new
+                {
+                    isError = true,
+                    error = budgetReason,
+                    code = "budget_exhausted"
+                }));
+            }
+
             CapabilityResult result = await _runtime.InvokeAsync(new CapabilityRequest
             {
                 Id = _descriptor.Id,
                 Target = _descriptor.DeviceId,
                 ArgumentsJson = SerializeArguments(arguments),
-                Context = CreateCallContext()
+                Context = callContext
             }, cancellationToken).ConfigureAwait(false);
 
             // A successful JSON payload must never hide an invocation failure. In particular,
@@ -122,7 +216,7 @@ namespace LiveLink.Agent
             }));
         }
 
-        private CapabilityCallContext CreateCallContext()
+        private CapabilityCallContext CreateCallContext(AIFunctionArguments arguments)
         {
             SessionCallContext session = s_sessionContext.Value;
             if (session == null)
@@ -140,8 +234,41 @@ namespace LiveLink.Agent
                 SessionId = session.SessionId,
                 IsAuthenticated = session.IsAuthenticated,
                 AllowStateMutation = allowMutation,
-                AllowExternalSideEffects = allowMutation
+                AllowExternalSideEffects = allowMutation && session.AllowExternalSideEffects,
+                AgentId = session.AgentId,
+                RoleId = session.RoleId,
+                Entity = ResolveTargetEntity(arguments, session)
             };
+        }
+
+        private static EntityRef ResolveTargetEntity(AIFunctionArguments arguments, SessionCallContext session)
+        {
+            string target = null;
+            if (arguments != null)
+            {
+                string[] names = { "uuid", "entityId", "entity_id", "target", "targetId", "targetEntityId", "id", "entity" };
+                foreach (string name in names)
+                {
+                    foreach (KeyValuePair<string, object> entry in arguments)
+                    {
+                        if (!entry.Key.Equals(name, StringComparison.OrdinalIgnoreCase) || entry.Value == null) continue;
+                        if (entry.Value is JsonElement element)
+                        {
+                            if (element.ValueKind == JsonValueKind.String) target = element.GetString();
+                        }
+                        else
+                        {
+                            string candidate = entry.Value as string;
+                            if (!string.IsNullOrWhiteSpace(candidate)) target = candidate;
+                        }
+                        if (!string.IsNullOrWhiteSpace(target)) break;
+                    }
+                    if (!string.IsNullOrWhiteSpace(target)) break;
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(target))
+                return new EntityRef { EntityId = target, RootId = session.BoundEntity?.RootId };
+            return session.BoundEntity == null ? null : session.BoundEntity.Clone();
         }
 
         private static string SerializeArguments(AIFunctionArguments arguments)
@@ -156,11 +283,27 @@ namespace LiveLink.Agent
 
     internal static class CapabilityToolFactory
     {
-        internal static IReadOnlyList<AITool> CreateTools(
+        internal static async Task<IReadOnlyList<AITool>> CreateToolsAsync(
             CapabilityRuntime runtime,
             bool allowMutation,
             CancellationToken cancellationToken)
         {
+            if (!MainThreadDispatcher.IsMainThread)
+            {
+                return await MainThreadDispatcher.ExecuteAsync(
+                    ct => Task.FromResult(CreateTools(runtime, allowMutation, ct)),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            return CreateTools(runtime, allowMutation, cancellationToken);
+        }
+
+        private static IReadOnlyList<AITool> CreateTools(
+            CapabilityRuntime runtime,
+            bool allowMutation,
+            CancellationToken cancellationToken)
+        {
+            if (!MainThreadDispatcher.IsMainThread)
+                throw new InvalidOperationException("Unity capability discovery must run on the main thread.");
             cancellationToken.ThrowIfCancellationRequested();
             var context = CapabilityCallContext.CreateInProcess(
                 allowStateMutation: allowMutation,

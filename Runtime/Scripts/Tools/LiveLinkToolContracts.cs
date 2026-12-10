@@ -144,6 +144,12 @@ namespace LiveLink.Tools
         public Type DeclaringType;
         public string MethodName;
         public System.Reflection.MethodInfo Method;
+
+        /// <summary>
+        /// Reflection target for <see cref="LiveLinkToolInvoker"/>. Issue #27 Option B keeps this
+        /// field and does not delete it. Attribute, manifest, cache and generated discovery leave
+        /// it null. Instance methods are not registered here; use <c>InstanceActionCatalog</c>.
+        /// </summary>
         public object TargetInstance;
         public List<LiveLinkToolParameterDescriptor> Parameters = new List<LiveLinkToolParameterDescriptor>();
         public JObject InputSchema;

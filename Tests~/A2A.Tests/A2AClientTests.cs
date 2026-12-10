@@ -168,7 +168,7 @@ namespace A2A.Tests
 
             using (var client = new A2AClient(s_testEndpoint, handler))
             {
-                var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                var ex = await Assert.ThrowsAsync<A2AProtocolException>(
                     () => client.SendMessageAsync(A2AMessage.CreateUserTextMessage("Hi!")));
 
                 Assert.Contains("-32600", ex.Message);
@@ -380,7 +380,7 @@ namespace A2A.Tests
 
             using (var client = new A2AClient(s_testEndpoint, handler))
             {
-                var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                var ex = await Assert.ThrowsAsync<A2AProtocolException>(
                     () => client.GetTaskAsync(new GetTaskRequest { Id = "nonexistent" }));
 
                 Assert.Contains("-32001", ex.Message);
@@ -498,7 +498,7 @@ namespace A2A.Tests
 
             using (var client = new A2AClient(s_testEndpoint, handler))
             {
-                var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                var ex = await Assert.ThrowsAsync<A2AProtocolException>(
                     () => client.CancelTaskAsync(new CancelTaskRequest { Id = "completed-task" }));
 
                 Assert.Contains("-32002", ex.Message);
@@ -707,7 +707,7 @@ namespace A2A.Tests
         // ───────────────────── Reconnection ─────────────────────
 
         [Fact]
-        public async Task SendMessageStreamingAsync_ConnectionDropped_ReconnectsWithoutExpandingRetryBudget()
+        public async Task SendMessageStreamingAsync_HttpFailureIsNotRetriedOrReplayed()
         {
             int callCount = 0;
 
@@ -764,12 +764,9 @@ namespace A2A.Tests
 
             using (var client = new A2AClient(s_testEndpoint, handler))
             {
-                List<A2AStreamResponse> events = await client.SendMessageStreamingAsync(
-                    A2AMessage.CreateUserTextMessage("reconnect test"));
-
-                Assert.Single(events);
-                Assert.Equal("chunk1", events[0].Message.Parts[0].Text);
-                Assert.True(callCount >= 2, "Client should have reconnected at least once");
+                await Assert.ThrowsAsync<System.Net.Http.HttpRequestException>(() =>
+                    client.SendMessageStreamingAsync(A2AMessage.CreateUserTextMessage("single request")));
+                Assert.Equal(1, callCount);
             }
         }
 

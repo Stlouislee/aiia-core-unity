@@ -52,16 +52,6 @@ namespace LiveLink.Agent.A2A
         private readonly Dictionary<string, string> _headers;
         private bool _isDisposed;
 
-        /// <summary>
-        /// Maximum number of SSE reconnection attempts before giving up.
-        /// </summary>
-        private const int MaxReconnectAttempts = 3;
-
-        /// <summary>
-        /// Base delay in milliseconds for exponential backoff on SSE reconnection.
-        /// </summary>
-        private const int ReconnectBaseDelayMs = 1000;
-
         public Uri Endpoint => _endpoint;
 
         public A2AClient(Uri endpoint, Dictionary<string, string> headers = null, float timeoutSeconds = 30f)
@@ -145,7 +135,6 @@ namespace LiveLink.Agent.A2A
 
                     HttpResponseMessage response = await client.GetAsync(cardUri).ConfigureAwait(false);
                     response.EnsureSuccessStatusCode();
-                ValidateCompatibleVersion(response);
                     ValidateCompatibleVersion(response);
 
                     string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -195,18 +184,7 @@ namespace LiveLink.Agent.A2A
             {
                 HttpResponseMessage response = await _httpClient
                     .SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                ValidateCompatibleVersion(response);
-
-                string responseJson = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                JsonRpcResponse rpcResponse = JsonSerializer
-                    .Deserialize<JsonRpcResponse>(responseJson, s_jsonOptions);
-
-                if (rpcResponse?.Error != null)
-                {
-                    throw new InvalidOperationException(string.Format(
-                        "A2A error {0}: {1}", rpcResponse.Error.Code, rpcResponse.Error.Message));
-                }
+                JsonRpcResponse rpcResponse = await ReadRpcResponseAsync(response, cancellationToken).ConfigureAwait(false);
 
                 if (rpcResponse?.Result.HasValue == true)
                 {
@@ -244,18 +222,7 @@ namespace LiveLink.Agent.A2A
             {
                 HttpResponseMessage response = await _httpClient
                     .SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                ValidateCompatibleVersion(response);
-
-                string responseJson = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                JsonRpcResponse rpcResponse = JsonSerializer
-                    .Deserialize<JsonRpcResponse>(responseJson, s_jsonOptions);
-
-                if (rpcResponse?.Error != null)
-                {
-                    throw new InvalidOperationException(string.Format(
-                        "A2A error {0}: {1}", rpcResponse.Error.Code, rpcResponse.Error.Message));
-                }
+                JsonRpcResponse rpcResponse = await ReadRpcResponseAsync(response, cancellationToken).ConfigureAwait(false);
 
                 if (rpcResponse?.Result.HasValue == true)
                 {
@@ -293,18 +260,7 @@ namespace LiveLink.Agent.A2A
             {
                 HttpResponseMessage response = await _httpClient
                     .SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                ValidateCompatibleVersion(response);
-
-                string responseJson = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                JsonRpcResponse rpcResponse = JsonSerializer
-                    .Deserialize<JsonRpcResponse>(responseJson, s_jsonOptions);
-
-                if (rpcResponse?.Error != null)
-                {
-                    throw new InvalidOperationException(string.Format(
-                        "A2A error {0}: {1}", rpcResponse.Error.Code, rpcResponse.Error.Message));
-                }
+                JsonRpcResponse rpcResponse = await ReadRpcResponseAsync(response, cancellationToken).ConfigureAwait(false);
 
                 if (rpcResponse?.Result.HasValue == true)
                 {
@@ -316,9 +272,8 @@ namespace LiveLink.Agent.A2A
         }
 
         /// <summary>
-        /// Send a streaming message using JSON-RPC 2.0 "SendStreamingMessage" method.
-        /// Each SSE event is a StreamResponse containing task/message/statusUpdate/artifactUpdate.
-        /// Automatically reconnects on connection drops (up to <see cref="MaxReconnectAttempts"/>).
+        /// Sends a streaming request once. Dropping the response leaves its outcome unknown;
+        /// replaying this request could repeat mutations or billed model turns, so it is not safe.
         /// </summary>
         public async Task<List<A2AStreamResponse>> SendMessageStreamingAsync(
             A2AMessage message,
@@ -340,72 +295,9 @@ namespace LiveLink.Agent.A2A
             Log("Sending streaming message to {0} ({1})", _endpoint, message.MessageId);
 
             var events = new List<A2AStreamResponse>();
-            var streamShape = new StreamShape();
-            int attempt = 0;
-
-            while (attempt <= MaxReconnectAttempts && !cancellationToken.IsCancellationRequested)
-            {
-                try
-                {
-                    bool connected = await ConnectAndReadStreamAsync(
-                        json, events, streamShape, onStreamEvent, cancellationToken).ConfigureAwait(false);
-
-                    if (connected)
-                    {
-                                // Stream completed normally (server sent complete event or closed).
-                        return events;
-                    }
-
-                    // Connection dropped unexpectedly — attempt reconnect.
-                    attempt++;
-                    if (attempt <= MaxReconnectAttempts)
-                    {
-                        int delayMs = ReconnectBaseDelayMs * (1 << (attempt - 1)); // exponential backoff
-                        LogWarning("SSE connection dropped. Reconnecting in {0}ms (attempt {1}/{2})...",
-                            delayMs, attempt, MaxReconnectAttempts);
-
-                        await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    // User cancelled — propagate immediately.
-                    throw;
-                }
-                catch (A2AVersionNotSupportedException)
-                {
-                    throw;
-                }
-                catch (A2AInvalidAgentResponseException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    attempt++;
-                    if (attempt <= MaxReconnectAttempts)
-                    {
-                        int delayMs = ReconnectBaseDelayMs * (1 << (attempt - 1));
-                        LogWarning("SSE error: {0}. Reconnecting in {1}ms (attempt {2}/{3})...",
-                            ex.Message, delayMs, attempt, MaxReconnectAttempts);
-
-                        try
-                        {
-                            await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            throw;
-                        }
-                    }
-                    else
-                    {
-                        LogError("SSE connection failed after {0} attempts: {1}", MaxReconnectAttempts + 1, ex.Message);
-                        throw;
-                    }
-                }
-            }
-
+            cancellationToken.ThrowIfCancellationRequested();
+            await ConnectAndReadStreamAsync(
+                json, events, new StreamShape(), onStreamEvent, cancellationToken).ConfigureAwait(false);
             return events;
         }
 
@@ -419,8 +311,7 @@ namespace LiveLink.Agent.A2A
         // ──────────────────────── private helpers ────────────────────────
 
         /// <summary>
-        /// Single SSE connection attempt. Returns true if the stream completed normally,
-        /// false if the connection was dropped (caller should reconnect).
+        /// Single SSE connection attempt. A dropped response is not replayed by the public API.
         /// </summary>
         private async Task<bool> ConnectAndReadStreamAsync(
             string requestJson,
@@ -641,21 +532,45 @@ namespace LiveLink.Agent.A2A
                         StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                if (!A2AProtocol.IsVersionCompatible(iface.ProtocolVersion))
-                    throw new A2AVersionNotSupportedException(iface.ProtocolVersion);
+                if (!A2AProtocol.IsVersionCompatible(iface.ProtocolVersion)) continue;
                 if (string.IsNullOrWhiteSpace(iface.Url) || !Uri.TryCreate(iface.Url, UriKind.Absolute, out Uri endpoint))
                     throw new InvalidOperationException("The Agent Card JSONRPC interface has no valid absolute URL.");
+                if (configuredEndpoint != null &&
+                    (endpoint.Scheme != configuredEndpoint.Scheme ||
+                     !string.Equals(endpoint.Host, configuredEndpoint.Host, StringComparison.OrdinalIgnoreCase) ||
+                     endpoint.Port != configuredEndpoint.Port))
+                {
+                    throw new InvalidOperationException("Agent Card JSONRPC endpoint must use the configured origin; credentials are not forwarded cross-origin.");
+                }
                 return endpoint;
             }
 
             throw new NotSupportedException("The Agent Card does not advertise a JSONRPC interface.");
         }
 
+        private async Task<JsonRpcResponse> ReadRpcResponseAsync(
+            HttpResponseMessage response,
+            CancellationToken cancellationToken)
+        {
+            using (response)
+            {
+                ValidateCompatibleVersion(response);
+                string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                JsonRpcResponse result = null;
+                if (!string.IsNullOrWhiteSpace(json))
+                    result = JsonSerializer.Deserialize<JsonRpcResponse>(json, s_jsonOptions);
+                if (result?.Error != null)
+                    throw new A2AProtocolException(result.Error);
+                response.EnsureSuccessStatusCode();
+                return result;
+            }
+        }
+
         private static void ValidateCompatibleVersion(HttpResponseMessage response)
         {
             IEnumerable<string> values;
-            if (!response.Headers.TryGetValues(A2AProtocol.VersionHeader, out values))
-                throw new A2AVersionNotSupportedException(null);
+            if (!response.Headers.TryGetValues(A2AProtocol.VersionHeader, out values)) return;
 
             string version = null;
             foreach (string candidate in values)

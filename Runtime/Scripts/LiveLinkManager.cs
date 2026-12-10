@@ -8,6 +8,7 @@ using Newtonsoft.Json.Linq;
 using LiveLink.Network;
 using LiveLink.Tools;
 using LiveLink.Capabilities;
+using AIIA.Core.Actions;
 using AIIA.Core.Capabilities;
 using AIIA.Core.Platform;
 using LiveLink.Platform;
@@ -24,6 +25,10 @@ namespace LiveLink
         #region Inspector Fields
 
         [Header("Server Configuration")]
+        [SerializeField]
+        [Tooltip("Stable device id used when this manager registers local capabilities. Keep 'local' unless this build represents a named device.")]
+        private string _deviceId = "local";
+
         [SerializeField]
         [Tooltip("Port number for the WebSocket server.")]
         private int _port = 8080;
@@ -173,8 +178,11 @@ namespace LiveLink
         /// Sets a handler for the /chat/api endpoint. Receives (messageJson, cancellationToken)
         /// and returns an async enumerable of JSON-encoded update objects.
         /// </summary>
+        private Func<string, System.Threading.CancellationToken, IAsyncEnumerable<string>> _chatStreamHandler;
+
         public void SetChatStreamHandler(Func<string, System.Threading.CancellationToken, IAsyncEnumerable<string>> handler)
         {
+            _chatStreamHandler = handler;
             if (_mcpHttpServer != null)
             {
                 _mcpHttpServer.ChatStreamHandler = handler;
@@ -285,6 +293,28 @@ namespace LiveLink
 
         /// <summary>Transport-independent local capability discovery and execution.</summary>
         public CapabilityRuntime Capabilities => _capabilityRuntime;
+
+        public string DeviceId
+        {
+            get { return string.IsNullOrWhiteSpace(_deviceId) ? "local" : _deviceId.Trim(); }
+            set { _deviceId = string.IsNullOrWhiteSpace(value) ? "local" : value.Trim(); }
+        }
+
+        public InstanceActionCatalog InstanceActions { get; } = new InstanceActionCatalog();
+
+        public ActionRuntime Actions { get; } = new ActionRuntime();
+
+        public void AddInterceptor(ICapabilityInterceptor interceptor)
+        {
+            EnsureInitialized();
+            _capabilityRuntime.AddInterceptor(interceptor);
+        }
+
+        public void SetApprovalProvider(IApprovalProvider provider, TimeSpan? timeout = null)
+        {
+            EnsureInitialized();
+            _capabilityRuntime.SetApprovalProvider(provider, timeout);
+        }
 
         /// <summary>Explicit host permission for all external scene/application mutations.</summary>
         public bool AllowExternalStateMutations
@@ -481,7 +511,7 @@ namespace LiveLink
                 new LiveLinkCapabilityExecutionPolicy(capabilityProvider),
                 new HostExternalCapabilityPolicy(this)
             });
-            _capabilityRuntime.RegisterProvider(capabilityProvider);
+            _capabilityRuntime.RegisterProvider(capabilityProvider, DeviceId);
             _httpMcpAdapter = new LiveLinkMcpProtocolAdapter(_capabilityRuntime, _mcpHandler, CapabilityOrigin.Mcp, this);
             _webSocketMcpAdapter = new LiveLinkMcpProtocolAdapter(_capabilityRuntime, _mcpHandler, CapabilityOrigin.WebSocket, this);
         }
@@ -670,6 +700,7 @@ namespace LiveLink
                 DebugLogging = _debugLogging
             };
             _mcpHttpServer.Start();
+            _mcpHttpServer.ChatStreamHandler = _chatStreamHandler;
 #endif
         }
 
@@ -770,7 +801,9 @@ namespace LiveLink
 
                 if (!result.Success)
                 {
-                    SendResponse(client, ResponsePacket.Error(result.ErrorMessage, command.RequestId));
+                    ResponsePacket failure = ResponsePacket.Error(result.ErrorMessage, command.RequestId);
+                    failure.OutcomeUnknown = result.Outcome == AIIA.Core.Capabilities.CapabilityOutcome.Unknown;
+                    SendResponse(client, failure);
                     return;
                 }
 
@@ -929,8 +962,11 @@ namespace LiveLink
                 case "refresh":
                     // For internal use, we return the dump in the response data
                     var dumpPayload = command.GetPayload<RequestSceneDumpPayload>();
-                    _scanner.IncludeInactive = dumpPayload?.IncludeInactive ?? _includeInactive;
-                    var sceneDump = _scanner.ScanFullScene();
+                    bool previousIncludeInactive = _scanner.IncludeInactive;
+                    _scanner.IncludeInactive = dumpPayload?.IncludeInactive ?? previousIncludeInactive;
+                    SceneDumpPacket sceneDump;
+                    try { sceneDump = _scanner.ScanFullScene(); }
+                    finally { _scanner.IncludeInactive = previousIncludeInactive; }
                     return ResponsePacket.Ok("Scene dump", command.RequestId, JObject.FromObject(sceneDump.Payload));
 
                 case "list_prefabs":

@@ -410,7 +410,7 @@ namespace AIIA.Core.Connectivity
                         {
                             body = response.Content == null
                                 ? string.Empty
-                                : await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                                : await ReadBoundedBodyAsync(response.Content, linkedCts.Token).ConfigureAwait(false);
                         }
 
                         return new GatewayResponse(response.StatusCode, response.ReasonPhrase, body);
@@ -436,6 +436,27 @@ namespace AIIA.Core.Connectivity
                         throw new OperationCanceledException("Gateway request was cancelled.", ex, cancellationToken);
                     throw CreateTimeout(operation, timeout, ex);
                 }
+            }
+        }
+
+        private static async Task<string> ReadBoundedBodyAsync(
+            HttpContent content,
+            CancellationToken cancellationToken)
+        {
+            const int maxBytes = 1024 * 1024;
+            using (Stream input = await content.ReadAsStreamAsync().ConfigureAwait(false))
+            using (var output = new System.IO.MemoryStream())
+            {
+                var buffer = new byte[8192];
+                while (true)
+                {
+                    int count = await input.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false);
+                    if (count == 0) break;
+                    if (output.Length + count > maxBytes)
+                        throw new IOException("Gateway response body exceeds the 1 MiB limit.");
+                    output.Write(buffer, 0, count);
+                }
+                return Encoding.UTF8.GetString(output.GetBuffer(), 0, (int)output.Length);
             }
         }
 

@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using AIIA.Core.Capabilities;
 using LiveLink.Capabilities;
 using LiveLink.Network;
@@ -325,6 +327,7 @@ namespace LiveLink.Unity.Tests
                 var manager = managerObject.AddComponent<LiveLinkManager>();
                 manager.EnsureInitialized();
                 const string entityId = "delete-me";
+                manager.Capabilities.SetApprovalProvider(new ApproveDelete());
                 manager.Scanner.RegisterWithUUID(_child, entityId);
                 var context = CapabilityCallContext.CreateInProcess();
                 CapabilityResult snapshot = manager.Capabilities.InvokeAsync(new CapabilityRequest
@@ -361,6 +364,14 @@ namespace LiveLink.Unity.Tests
                     change["operation"].Value<string>() == "entity_removed"));
             }
             finally { UnityEngine.Object.DestroyImmediate(managerObject); }
+        }
+
+        private sealed class ApproveDelete : IApprovalProvider
+        {
+            public Task<bool> ApproveAsync(CapabilityApprovalRequest request, CancellationToken cancellationToken)
+            {
+                return Task.FromResult(request.Descriptor.Id == "delete_object");
+            }
         }
 
         [Test]

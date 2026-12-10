@@ -39,7 +39,8 @@ namespace AIIA.Core.Connectivity
     /// Context-aware resolver snapshots are isolated by connection identity, principal, and origin.
     /// </summary>
     public sealed class RemoteCapabilityProvider :
-        ICapabilityProvider, ICapabilityContextAwareProvider, ICapabilityInvocationBinding
+        ICapabilityProvider, ICapabilityContextAwareProvider, ICapabilityInvocationBinding,
+        IRefreshableCapabilityProvider, ICapabilityMissingReason
     {
         private const int MaximumDiscoveryScopeCount = 64;
 
@@ -257,6 +258,24 @@ namespace AIIA.Core.Connectivity
         /// </summary>
         public bool IsDiscoveryStale => IsScopeStale(GetCurrentScope());
 
+        public bool TryGetMissingReason(
+            CapabilityCallContext context,
+            string capabilityId,
+            out string errorCode,
+            out string message)
+        {
+            CapabilityCallContext resolverContext = GetResolverContext(context);
+            IRemoteCapabilityConnection connection = ResolveConnection(resolverContext);
+            lock (_discoverySync)
+            {
+                DiscoveryScope scope = FindScopeLocked(connection, resolverContext);
+                errorCode = CapabilityErrorCodes.Unavailable;
+                message = "Remote capability discovery for '" + (capabilityId ?? string.Empty) +
+                    "' is missing, stale or unavailable. Refresh the provider before retrying.";
+                return IsScopeStale(scope);
+            }
+        }
+
         public Task RefreshAsync(CancellationToken cancellationToken)
         {
             return RefreshAsync(null, cancellationToken);
@@ -304,7 +323,10 @@ namespace AIIA.Core.Connectivity
             {
                 DiscoveryScope scope = FindScopeLocked(connection, context);
                 invoke = connection.InvokeAsync;
-                return IsScopeStale(scope) ? Array.Empty<CapabilityDescriptor>() : scope.Capabilities;
+                bool stale = IsScopeStale(scope);
+                return stale ? Array.Empty<CapabilityDescriptor>() : scope == null
+                    ? Array.Empty<CapabilityDescriptor>()
+                    : scope.Capabilities;
             }
         }
 

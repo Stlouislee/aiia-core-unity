@@ -1,5 +1,7 @@
 # Unity LiveLink Python Client
 
+> Legacy external-client fixture. The current MCP listener defaults to `http://127.0.0.1:8081/mcp` (Streamable HTTP) and is loopback-only. This sample is not the in-app Hello Agent. Prefer `Samples~/HelloAgent`.
+
 统一 Python 客户端，完整支持 Unity LiveLink MCP 服务器的所有能力。
 
 ## 安装
@@ -25,16 +27,16 @@ python livelink_mcp_client.py --test
 ### 指定服务器
 
 ```bash
-# HTTP+SSE 模式（默认端口 3001）
-python livelink_mcp_client.py --host 192.168.1.100 --port 3001
+# Streamable HTTP（默认端口 8081，POST /mcp）
+python livelink_mcp_client.py --host 127.0.0.1 --port 8081
 
 # WebSocket 模式（默认端口 8080）
-python livelink_mcp_client.py --transport ws --host 192.168.1.100 --port 8080
+python livelink_mcp_client.py --transport ws --host 127.0.0.1 --port 8080
 ```
 
 ## 功能特性
 
-- **双传输支持**: HTTP+SSE（推荐）和 WebSocket
+- **双传输支持**: Streamable HTTP（推荐，`POST /mcp`）和 WebSocket。不要使用已废弃的 `GET /sse` 或端口 3001。
 - **完整 MCP 协议**: Tools、Resources、Prompts 全覆盖
 - **7 个 Tools**: spawn_object, transform_object, delete_object, scene_dump, list_spawnable_objects, get_view_context, spawn_gltf
 - **7 个 Resources**: Scene info/hierarchy, GameObject metadata/components, Component snapshot, Selection, Recent events

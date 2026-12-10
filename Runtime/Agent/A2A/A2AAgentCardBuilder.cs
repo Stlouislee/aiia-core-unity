@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -20,16 +21,16 @@ namespace LiveLink.Agent.A2A
         /// <summary>
         /// Build an agent card JSON string from the host config.
         /// </summary>
-        public static string BuildCardJson(A2AHostConfig config, string publicUrl)
+        public static string BuildCardJson(A2AHostConfig config, string publicUrl, bool requiresAuthentication = false)
         {
-            A2AAgentCard card = BuildCard(config, publicUrl);
+            A2AAgentCard card = BuildCard(config, publicUrl, requiresAuthentication);
             return JsonSerializer.Serialize(card, s_jsonOptions);
         }
 
         /// <summary>
         /// Build an A2AAgentCard object from the host config.
         /// </summary>
-        public static A2AAgentCard BuildCard(A2AHostConfig config, string publicUrl)
+        public static A2AAgentCard BuildCard(A2AHostConfig config, string publicUrl, bool requiresAuthentication = false)
         {
             var skills = new List<A2ASkill>();
             if (config.Skills != null)
@@ -71,7 +72,24 @@ namespace LiveLink.Agent.A2A
                     PushNotifications = false
                 },
                 DefaultInputModes = new List<string> { "text/plain" },
-                DefaultOutputModes = new List<string> { "text/plain" }
+                DefaultOutputModes = new List<string> { "text/plain" },
+                SecuritySchemes = requiresAuthentication
+                    ? new Dictionary<string, A2ASecurityScheme>
+                    {
+                        ["bearerAuth"] = new A2ASecurityScheme
+                        {
+                            Type = "http",
+                            Scheme = "bearer",
+                            Description = "Authorization: Bearer <token>"
+                        }
+                    }
+                    : null,
+                SecurityRequirements = requiresAuthentication
+                    ? new List<Dictionary<string, List<string>>>
+                    {
+                        new Dictionary<string, List<string>> { ["bearerAuth"] = new List<string>() }
+                    }
+                    : null
             };
 
             return card;
@@ -85,7 +103,14 @@ namespace LiveLink.Agent.A2A
             }
 
             // Ensure the URL ends with /a2a
-            string trimmed = publicUrl.TrimEnd('/');
+            string trimmed = publicUrl.Trim();
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out Uri endpoint) || string.IsNullOrEmpty(endpoint.Host))
+                throw new InvalidOperationException("A2A public endpoint must be an absolute URL.");
+            if (endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && endpoint.IsLoopback))
+                throw new InvalidOperationException("A public A2A endpoint must use HTTPS.");
+            if (!string.IsNullOrEmpty(endpoint.UserInfo))
+                throw new InvalidOperationException("A2A public URLs must not include user information.");
+            trimmed = trimmed.TrimEnd('/');
             if (!trimmed.EndsWith("/a2a"))
             {
                 trimmed += "/a2a";

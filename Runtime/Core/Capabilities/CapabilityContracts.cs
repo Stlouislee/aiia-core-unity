@@ -63,6 +63,27 @@ namespace AIIA.Core.Capabilities
         public bool IsAuthenticated { get; set; }
         public bool AllowStateMutation { get; set; }
         public bool AllowExternalSideEffects { get; set; }
+        public string AgentId { get; set; }
+        public string RoleId { get; set; }
+        public string BindingScope { get; set; }
+        public EntityRef Entity { get; set; }
+
+        public CapabilityCallContext Clone()
+        {
+            return new CapabilityCallContext
+            {
+                Origin = Origin,
+                PrincipalId = PrincipalId,
+                SessionId = SessionId,
+                IsAuthenticated = IsAuthenticated,
+                AllowStateMutation = AllowStateMutation,
+                AllowExternalSideEffects = AllowExternalSideEffects,
+                AgentId = AgentId,
+                RoleId = RoleId,
+                BindingScope = BindingScope,
+                Entity = Entity == null ? null : Entity.Clone()
+            };
+        }
 
         public static CapabilityCallContext CreateInProcess(
             string principalId = "embedded-agent",
@@ -173,6 +194,8 @@ namespace AIIA.Core.Capabilities
         public const string ExecutionFailed = "capability_execution_failed";
         public const string Unavailable = "capability_unavailable";
         public const string OutcomeUnknown = "capability_outcome_unknown";
+        public const string ApprovalRequired = "approval_required";
+        public const string ApprovalDenied = "approval_denied";
     }
 
     public interface ICapabilityProvider

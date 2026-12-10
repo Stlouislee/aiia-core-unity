@@ -3,7 +3,7 @@
 Unity LiveLink - Unified MCP Client
 
 A unified Python client for testing Unity LiveLink MCP server.
-Supports both WebSocket and HTTP+SSE transports.
+Supports WebSocket and Streamable HTTP. The HTTP default is POST /mcp on port 8081.
 
 Requirements:
     pip install websockets aiohttp
@@ -16,7 +16,7 @@ Usage:
     python livelink_mcp_client.py --test
 
     # Custom server
-    python livelink_mcp_client.py --http --port 3001
+    python livelink_mcp_client.py --transport http --port 8081
 """
 
 import asyncio
@@ -64,16 +64,17 @@ class LiveLinkMCPClient:
         Initialize the MCP client.
         
         Args:
-            transport: "http" for HTTP+SSE, "ws" for WebSocket
+            transport: "http" for Streamable HTTP, "ws" for WebSocket
             host: Server host
-            port: Server port (8080 for WS, 3001 for HTTP by default)
+            port: Server port (8080 for WS, 8081 for HTTP by default)
         """
         self.transport = transport
         self.host = host
-        self.port = port or (8080 if transport == "ws" else 3001)
+        self.port = port or (8080 if transport == "ws" else 8081)
         self.ws: Optional[websockets.WebSocketClientProtocol] = None
         self.session: Optional[aiohttp.ClientSession] = None
         self.session_id: Optional[str] = None
+        self.protocol_version = "2025-11-25"
         self.mcp_endpoint: Optional[str] = None
         self.request_id = 0
         self.server_info: Optional[dict] = None
@@ -109,37 +110,42 @@ class LiveLinkMCPClient:
             print(f"Connection failed: {e}")
             return False
     
+    def _streamable_headers(self, include_session: bool) -> dict:
+        headers = {"Accept": "application/json, text/event-stream"}
+        if include_session and self.session_id:
+            headers["MCP-Session-Id"] = self.session_id
+            headers["MCP-Protocol-Version"] = self.protocol_version
+        return headers
+
+    async def _post_mcp(self, payload: dict, include_session: bool) -> dict:
+        async with self.session.post(
+            self.mcp_endpoint,
+            json=payload,
+            headers=self._streamable_headers(include_session)
+        ) as resp:
+            session_id = resp.headers.get("MCP-Session-Id") or resp.headers.get("Mcp-Session-Id")
+            if session_id:
+                self.session_id = session_id
+            if resp.status == 202:
+                await resp.read()
+                return {"status": 202}
+            if resp.status >= 400:
+                text = await resp.text()
+                return {"error": {"code": resp.status, "message": text}}
+            if resp.content_length == 0:
+                return {"status": resp.status}
+            return await resp.json()
+
     async def _connect_http(self) -> bool:
-        """Connect via HTTP+SSE."""
-        print(f"Connecting to HTTP+SSE server at {self.http_base_url}...")
+        """Connect via Streamable HTTP. This does not open the legacy SSE endpoint."""
+        self.mcp_endpoint = f"{self.http_base_url}/mcp"
+        print(f"Connecting to Streamable HTTP at {self.mcp_endpoint}...")
         try:
             self.session = aiohttp.ClientSession()
-            
-            # Connect to SSE and get session ID
-            async with self.session.get(f"{self.http_base_url}/sse") as resp:
-                if resp.status != 200:
-                    print(f"SSE connection failed: {resp.status}")
-                    return False
-                
-                async for line in resp.content:
-                    decoded = line.decode('utf-8').strip()
-                    if decoded.startswith("data: "):
-                        endpoint_path = decoded[6:]
-                        if "sessionId=" in endpoint_path:
-                            from urllib.parse import urlparse, parse_qs
-                            parsed = urlparse(endpoint_path)
-                            params = parse_qs(parsed.query)
-                            self.session_id = params.get('sessionId', [None])[0]
-                            self.mcp_endpoint = f"{self.http_base_url}{parsed.path}"
-                            print(f"Session ID: {self.session_id}")
-                            break
-            
-            if not self.session_id:
-                print("Failed to obtain session ID")
-                return False
-            
-            # Initialize MCP connection
             await self._mcp_initialize()
+            if not self.session_id:
+                print("Streamable HTTP initialize did not return MCP-Session-Id.")
+                return False
             print("Connected!")
             return True
         except Exception as e:
@@ -153,7 +159,7 @@ class LiveLinkMCPClient:
             "id": 0,
             "method": "initialize",
             "params": {
-                "protocolVersion": "2024-11-05",
+                "protocolVersion": self.protocol_version,
                 "capabilities": {},
                 "clientInfo": {"name": "LiveLink MCP Client", "version": "1.0.0"}
             }
@@ -163,11 +169,7 @@ class LiveLinkMCPClient:
             await self.ws.send(json.dumps(init_request))
             response = await self.ws.recv()
         else:
-            async with self.session.post(
-                f"{self.mcp_endpoint}?sessionId={self.session_id}", 
-                json=init_request
-            ) as resp:
-                response = await resp.json()
+            response = await self._post_mcp(init_request, include_session=False)
         
         if "result" in response:
             self.server_info = response["result"].get("serverInfo", {})
@@ -179,11 +181,7 @@ class LiveLinkMCPClient:
         if self.transport == "ws":
             await self.ws.send(json.dumps(notification))
         else:
-            async with self.session.post(
-                f"{self.mcp_endpoint}?sessionId={self.session_id}", 
-                json=notification
-            ) as resp:
-                pass
+            await self._post_mcp(notification, include_session=True)
     
     async def disconnect(self):
         """Disconnect from the server."""
@@ -215,11 +213,7 @@ class LiveLinkMCPClient:
             response = await self.ws.recv()
             return json.loads(response)
         else:
-            async with self.session.post(
-                f"{self.mcp_endpoint}?sessionId={self.session_id}", 
-                json=request
-            ) as resp:
-                return await resp.json()
+            return await self._post_mcp(request, include_session=True)
     
     # ==================== MCP Methods ====================
     
@@ -700,7 +694,7 @@ async def main():
     parser.add_argument("--host", "-H", default="localhost",
                         help="Server host (default: localhost)")
     parser.add_argument("--port", "-p", type=int, default=None,
-                        help="Server port (default: 3001 for http, 8080 for ws)")
+                        help="Server port (default: 8081 for http, 8080 for ws)")
     parser.add_argument("--test", action="store_true",
                         help="Run automated tests")
     parser.add_argument("--demo", action="store_true",

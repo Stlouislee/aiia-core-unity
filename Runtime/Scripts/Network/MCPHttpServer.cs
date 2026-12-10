@@ -1205,21 +1205,26 @@ function escHtml(s) {
                     return LiveLinkToolConsumer.EmbeddedAgent;
                 }
 
-                if (origin != "a2a" ||
+                if ((origin != "a2a" && origin != "in-process") ||
                     !TryDecodeMetadata(request, "X-AIIA-Principal", out string principal) ||
                     !TryDecodeMetadata(request, "X-AIIA-Session-Id", out string session))
                     return LiveLinkToolConsumer.External;
 
+                request.Headers.TryGetValue("X-AIIA-Allow-External-Side-Effects", out string allowExternal);
+                TryDecodeMetadata(request, "X-AIIA-Agent-Id", out string agentId);
+                TryDecodeMetadata(request, "X-AIIA-Role-Id", out string roleId);
                 bool isAuthenticated = !request.Headers.ContainsKey("X-AIIA-Anonymous");
                 bool allowEffects = isAuthenticated && allowMutation == "true";
                 context = new CapabilityCallContext
                 {
-                    Origin = CapabilityOrigin.A2A,
+                    Origin = origin == "a2a" ? CapabilityOrigin.A2A : CapabilityOrigin.InProcess,
                     PrincipalId = principal,
                     SessionId = session,
                     IsAuthenticated = isAuthenticated,
                     AllowStateMutation = allowEffects,
-                    AllowExternalSideEffects = allowEffects
+                    AllowExternalSideEffects = allowEffects && allowExternal == "true",
+                    AgentId = agentId,
+                    RoleId = roleId
                 };
             }
             return LiveLinkToolConsumer.External;

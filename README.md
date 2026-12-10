@@ -1,10 +1,23 @@
-# Aroaro LiveLink for Unity
+# AIIA for Unity
 
-LiveLink is a **capability-driven AI runtime for Unity**. It exposes scene, asset and application operations as portable capabilities, then lets an embedded agent, MCP clients, A2A peers and WebSocket clients reach those capabilities through one authorization and execution path.
+AIIA is a Unity SDK for **agent-enabled interactive applications**. An agent is a runtime participant: the application declares context, events, entities and actions, and the agent perceives, decides and acts inside those boundaries.
+
+Unity is the current host. Games, XR, education, training, digital twins and visualization are the applications. MCP, A2A and WebSocket remain adapters over the same capability runtime; they are not the product.
+
+## What you can build
+
+- **Context-aware assistant.** Ask about the object in front of the user, with selection and application state attached to the turn. Start with [Hello Agent](Samples~/HelloAgent/README.md).
+- **Adaptive tutor.** A wrong step publishes an application event. A trigger, not every event, starts a run and returns structured feedback. Follow the [Tutor Lite tutorial](Documentation~/tutorials/tutor-lite.md).
+- **Scene copilot.** The agent proposes a plan. The application approves it, then an action handle reports progress and can be cancelled. Follow the [Scene Design Copilot tutorial](Documentation~/tutorials/scene-design-copilot.md).
+- **Multi-agent simulation.** Teacher, student and robot agents keep separate identities, tool profiles and sessions. Follow the [multi-agent tutorial](Documentation~/tutorials/multi-agent.md).
+
+The package name remains `com.livelink.core`. `AIIA.Core` has no `UnityEngine` reference. Android, Quest, iOS and visionOS are not supported until a build-and-run is recorded in [Validation](Documentation~/validation.md).
+
+LiveLink remains the capability runtime underneath: scene, asset and application operations are portable capabilities, reached by an embedded agent, MCP clients, A2A peers and WebSocket clients through one authorization path.
 
 Version **2.0.0** keeps the existing Unity components, tool IDs and wire formats while moving execution behind `AIIA.Core.Capabilities`. The old localhost MCP hop is no longer required for the embedded agent: the default `InProcess` transport calls the capability runtime directly.
 
-> **Status:** the package targets Unity **6000.2.14f1**. The portable .NET suites, Unity import/compile, the official Unity EditMode suite (31/31), a Windows Mono Player smoke and a local WebGL IL2CPP browser smoke have passed. Android/Quest/iOS/visionOS builds, Windows IL2CPP, deployed Gateway topologies and production soak are **not** validated. See [Validation](Documentation~/validation.md) for the evidence and open gates.
+> **Status:** the package targets Unity **6000.2.14f1**. The portable .NET suites, Unity import/compile, Unity EditMode (32/32) and PlayMode (16/16), a Windows Mono Player smoke and a local WebGL IL2CPP browser smoke have passed. Android device/Quest runs, iOS/visionOS, Windows IL2CPP, deployed Gateway topologies and production soak are **not** validated. An Android IL2CPP APK build is not a device or XR claim. See [Validation](Documentation~/validation.md).
 
 > **Upgrading from 1.x?** External mutation and external side effects now require explicit host opt-in; the embedded agent defaults to `InProcess`; native MCP is loopback-only; non-loopback WebSocket hosting requires a bearer validator; and scene clients should store the incarnation ID and revision. See the [migration guide](Documentation~/capability-runtime.md#7-20-migration).
 
@@ -214,15 +227,25 @@ Remote A2A peers configured in `RemoteA2AAgents` are wrapped as callable tools (
 ### 6. Route to a remote device
 
 ```csharp
-// The host supplies the Gateway wire codec and an HttpClient it owns.
+// The host owns the HttpClient. https://gateway.example/v1/ is the production shape.
+// Loopback tests use https://127.0.0.1/v1/ and ReferenceCapabilityGateway, not a deployed Gateway.
+var codec = new AIIA.Core.Connectivity.JsonCapabilityWireCodec();
+Func<CancellationToken, Task<string>> credentialProvider = _ => Task.FromResult("dev-token");
 var connection = new HttpRemoteCapabilityConnection(
-    new Uri("https://gateway.example/v1/"),
+    new Uri("https://127.0.0.1/v1/"),
     httpClient,
-    gatewayCodec,
+    codec,
     credentialProvider);
 var provider = new RemoteCapabilityProvider(connection);
-
-manager.Capabilities.RegisterProvider(provider, deviceId: "quest-01");
+runtime.RegisterProvider(provider, "device-a");
+runtime.RegisterProvider(provider, "device-b");
+await provider.RefreshAsync(CancellationToken.None);
+CapabilityResult fromA = await runtime.InvokeAsync(new CapabilityRequest
+{
+    Id = "echo",
+    Target = "device-a",
+    ArgumentsJson = "{\"text\":\"a\"}"
+}, CancellationToken.None);
 ```
 
 `HttpRemoteCapabilityConnection` requires HTTPS except for explicit loopback development endpoints. Discovery is cached per connection, principal, origin and authentication state. A timeout or broken response **after dispatch** returns `Outcome = Unknown`; do not replay a mutation until the authoritative system is reconciled.
@@ -333,9 +356,10 @@ public static object Ping([LiveLinkToolParameter("text", Required = true)] strin
 |---|---|
 | Unity 6000.2.14f1 Editor import/compile | Passed in a clean consumer project |
 | Windows x64 Mono Player | Built; generated `livelink_echo` invocation and clean exit passed |
-| WebGL IL2CPP | Built; local headless Chrome loaded the Player and executed the generated capability |
+| WebGL IL2CPP | Built; local headless Chrome executed the generated capability, then `npc-a__say` and `npc-b__say`. Not an Android or Quest run. |
 | Windows IL2CPP | Not built (installed playback module has Mono only) |
-| Android / Meta Quest | Build rejected by the local Unity installation; no APK or device run |
+| Android ARM64 IL2CPP | APK built; no device run. Not XR support. |
+| Meta Quest | No device agent turn. Not supported. |
 | iOS / visionOS | No build or physical-device run |
 | macOS / Linux Players | No build or runtime validation |
 | Deployed Gateway / multi-device soak | No production topology or long-running load evidence |
@@ -346,6 +370,7 @@ Native inbound listeners are unavailable in WebGL. In-process scene capabilities
 
 | Document | Contents |
 |---|---|
+| [Agentic application](Documentation~/agentic-application.md) | Context, events, actions, entities, approval and samples |
 | [Architecture](Documentation~/architecture.md) | Assembly boundaries, execution paths, identity, scheduler, scene recovery, platform services |
 | [Capability Runtime & Migration](Documentation~/capability-runtime.md) | Runtime API, remote providers, caching, 2.0 migration and security notes |
 | [Embedded Agent](Documentation~/embedded-agent.md) | Configuration, lifecycle, MCP/A2A integration, history, security |
@@ -372,7 +397,7 @@ Executed on the current tree:
 - 318 .NET tests passed: emitter/Roslyn 5, Core 139, A2A 153, Security 21.
 - 41 shipped DLLs matched official NuGet assets; the `Microsoft.Bcl.Memory` advisory was cleared by upgrading to 10.0.4.
 - Unity 6000.2.14f1 imported and compiled the package in a clean consumer project.
-- The official Unity EditMode suite passed **31/31** with a fresh XML result.
+- The official Unity suites passed **32/32 EditMode** and **16/16 PlayMode** with fresh XML results.
 - The custom Editor behavior smoke also passed 31/31, covering revision recovery, authorization and a real MCP C# SDK request.
 - Windows Mono Player and WebGL IL2CPP build/browser smokes passed as described above.
 - Official Python `a2a-sdk` 1.0.3 exercised agent-card discovery, `SendMessage`, streaming, `GetTask` and `CancelTask` against the production host over loopback.

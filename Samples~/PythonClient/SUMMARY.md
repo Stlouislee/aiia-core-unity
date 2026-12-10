@@ -66,7 +66,7 @@ LiveLinkMCPClient
 ├── 连接方法
 │   ├── connect() - 连接到服务器
 │   ├── _connect_ws() - WebSocket 连接
-│   ├── _connect_http() - HTTP+SSE 连接
+│   ├── _connect_http() - Streamable HTTP POST /mcp
 │   ├── disconnect() - 断开连接
 │   └── health_check() - 健康检查
 │
@@ -122,7 +122,7 @@ LiveLinkMCPClient
 - 四元数格式正确（[x, y, z, w]）
 
 ### 3. 双传输支持
-- HTTP+SSE（推荐，标准 MCP）
+- Streamable HTTP（推荐，`POST http://127.0.0.1:8081/mcp`）
 - WebSocket（备选）
 
 ### 4. 完整的文档

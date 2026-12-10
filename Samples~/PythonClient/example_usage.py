@@ -15,7 +15,7 @@ async def example_tools():
     print("TOOLS（工具）示例")
     print("=" * 60)
     
-    client = LiveLinkMCPClient(transport="http", host="localhost", port=3001)
+    client = LiveLinkMCPClient(transport="http", host="localhost", port=8081)
     await client.connect()
     
     # 1. spawn_object
@@ -72,7 +72,7 @@ async def example_resources():
     print("RESOURCES（资源）示例")
     print("=" * 60)
     
-    client = LiveLinkMCPClient(transport="http", host="localhost", port=3001)
+    client = LiveLinkMCPClient(transport="http", host="localhost", port=8081)
     await client.connect()
     
     # 1. unity://scene/active
@@ -115,7 +115,7 @@ async def example_prompts():
     print("PROMPTS（提示工作流）示例")
     print("=" * 60)
     
-    client = LiveLinkMCPClient(transport="http", host="localhost", port=3001)
+    client = LiveLinkMCPClient(transport="http", host="localhost", port=8081)
     await client.connect()
     
     # 1. scene_analysis
@@ -162,7 +162,7 @@ async def example_combined_workflow():
     print("综合工作流示例：场景构建与分析")
     print("=" * 60)
     
-    client = LiveLinkMCPClient(transport="http", host="localhost", port=3001)
+    client = LiveLinkMCPClient(transport="http", host="localhost", port=8081)
     await client.connect()
     
     print("\n步骤 1: 获取可用预制体")

@@ -653,7 +653,7 @@ public class AgentUI : MonoBehaviour
 
 ### Overview
 
-LiveLink implements the [A2A v1.0 protocol](https://a2a-protocol.org) — an open standard for agent-to-agent communication backed by Google, Microsoft, AWS, IBM, and SAP under the Linux Foundation. A2A complements MCP (tool integration) by handling agent-to-agent delegation and discovery.
+LiveLink implements a JSON-RPC subset of the [A2A v1.0 protocol](https://a2a-protocol.org). A2A originated at Google (April 2025), was donated to the Linux Foundation (June 2025), and became a Growth Stage project of the Linux Foundation-directed Agentic AI Foundation on 2026-08-27. A2A complements MCP (tool integration) by handling agent-to-agent delegation and discovery. This document does not claim the full 11-operation v1.0 method surface, gRPC/HTTP+JSON bindings, or full v0.3 compatibility.
 
 The implementation has two sides:
 
@@ -690,7 +690,7 @@ Add remote agents in `AgentRuntimeConfig > Remote A2A Agents`:
 
 #### SSE Streaming & Reconnection
 
-When streaming is enabled and the remote agent supports it, responses arrive as SSE events. The client reconnects on connection drops with bounded backoff and a heartbeat. This helps with transient network interruptions; Android Doze, Quest standby, WiFi switching and long-duration reconnection behavior still require device validation.
+When streaming is enabled and the remote agent supports it, responses arrive as SSE events. Because a first dispatch may already have mutated the remote task, this client deliberately makes **one attempt** and does not replay the complete message. A dropped stream is an unknown outcome, not a successful retry. Task-level reconnection with SubscribeToTask is not implemented; heartbeats and device-only reconnect/standby behavior are not validated.
 
 #### Platform Notes
 
@@ -717,6 +717,11 @@ Configure in `AgentRuntimeConfig > A2A Hosting`:
 | `Auth Token` | Built-in Bearer authentication; required for non-loopback hosting unless an authenticator is injected |
 | `Allow External Mutation Tools` | Off by default; mutation also requires an authenticated principal and the applicable agent/manager permissions |
 | `Rate Limit Per Minute` | Per-IP rate limit (0 = unlimited) |
+| `Task Retention Seconds` | Idle task/context TTL (default: 3600; 0 = no TTL) |
+| `Max Tasks` | Retained task capacity (default: 256; new-task requests recycle idle terminal tasks first; 0 = unlimited) |
+| `Max Contexts` | Separate-message context-owner capacity (default: 1024; 0 = unlimited) |
+| `Max Task History` | Newest messages retained per task (default: 100; 0 = unlimited) |
+| `Max Task Artifacts` | Newest artifacts retained per task (default: 100; 0 = unlimited) |
 | `Skills` | List of skills exposed in agent card |
 
 #### Endpoints
@@ -743,9 +748,13 @@ Requests must send `A2A-Version: 1.0`. Unsupported or missing versions return `-
 
 - **Bearer Auth**: Set `Auth Token` in config. Incoming requests must include `Authorization: Bearer <token>`.
 - **Non-loopback binding**: rejected at startup unless an authenticator is configured.
-- **Rate Limiting**: Per-IP sliding window (1 minute). Exceeding returns 429.
+- **Rate Limiting**: Per-IP fixed one-minute window. Exceeding the configured limit returns 429; zero is unlimited.
 - **Browser Origin**: unlisted origins receive 403 before dispatch. `A2AHostServer.AllowedOrigins` is empty by default.
-- **Request size**: headers are capped at 32 KiB; there is currently no equivalent body-size cap, so deploy behind a Gateway or reverse proxy with a request limit.
+- **Request size**: headers are capped at 32 KiB and request bodies at 1 MiB. Oversized JSON-RPC requests return 413 before allocation.
+- **Retention**: task/intake and cache bounds are not merely connection caps. Idle tasks/context owners expire under the configured TTL; tasks with a running or accepted pending turn are not evicted. New-task admission can recycle idle terminal tasks at capacity, while active tasks cause an explicit capacity error. History/artifacts retain their newest configured items. Rate-limit windows older than one minute are removed and the IP table is bounded. Agent-session histories, restart persistence and general request idempotency are separate unimplemented work.
+- **Concurrent continuation**: admission and history append are atomic per task. An accepted follow-up executes once, even if another accepted turn completes first; that intermediate task state remains Working while another turn is pending. Cancellation while waiting for the run lock returns the canceled task instead of an empty HTTP 500. A same-task/same-message-id pending duplicate receives a snapshot rather than another dispatch; this is in-memory pending dedupe, not persistent idempotency.
+- **Public endpoints**: a non-loopback `PublicUrl` must use HTTPS. The bundled raw TcpListener is loopback-oriented; deploy it behind an HTTPS terminator instead of advertising plain HTTP publicly.
+- **Scope**: JSON-RPC only; `ListTasks`, `SubscribeToTask`, task-push configuration methods and `GetExtendedAgentCard` are not implemented. Errors for undeclared/unsupported operations report an A2A error code and must not be misread as capability support.
 
 ### 7.3 Testing
 

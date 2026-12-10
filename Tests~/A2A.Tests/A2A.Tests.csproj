@@ -38,6 +38,8 @@
   <ItemGroup>
     <!-- Link actual source files so we test the real code -->
     <Compile Include="../../Runtime/Agent/A2A/A2ATypes.cs" Link="Src/A2ATypes.cs" />
+    <Compile Include="../../Runtime/Agent/A2A/IA2AHostingTransport.cs" Link="Src/IA2AHostingTransport.cs" />
+    <Compile Include="../../Runtime/Agent/A2A/TcpA2AHostingTransport.cs" Link="Src/TcpA2AHostingTransport.cs" />
     <Compile Include="../../Runtime/Agent/A2A/A2AClient.cs" Link="Src/A2AClient.cs" />
     <Compile Include="../../Runtime/Agent/A2A/AgentA2ARemoteConfig.cs" Link="Src/AgentA2ARemoteConfig.cs" />
     <Compile Include="../../Runtime/Agent/A2A/A2AAgentToolWrapper.cs" Link="Src/A2AAgentToolWrapper.cs" />
@@ -47,9 +49,20 @@
     <Compile Include="../../Runtime/Agent/AgentNamedValue.cs" Link="Src/AgentNamedValue.cs" />
     <Compile Include="../../Runtime/Agent/CapabilityAIFunction.cs" Link="Src/CapabilityAIFunction.cs" />
     <Compile Include="../../Runtime/Core/Capabilities/CapabilityContracts.cs" Link="Core/CapabilityContracts.cs" />
+    <Compile Include="../../Runtime/Core/Capabilities/CapabilityInterception.cs" Link="Core/CapabilityInterception.cs" />
+    <Compile Include="../../Runtime/Core/Capabilities/EntityRef.cs" Link="Core/EntityRef.cs" />
+    <Compile Include="../../Runtime/Core/Agent/ExecutionBudget.cs" Link="Core/ExecutionBudget.cs" />
+    <Compile Include="../../Runtime/Core/Agent/AgentIdentity.cs" Link="Core/AgentIdentity.cs" />
+    <Compile Include="../../Runtime/Core/Agent/AgentContracts.cs" Link="Core/AgentContracts.cs" />
+    <Compile Include="../../Runtime/Core/Agent/AgentContent.cs" Link="Core/AgentContent.cs" />
+    <Compile Include="../../Runtime/Core/Agent/AgentContext.cs" Link="Core/AgentContext.cs" />
+    <Compile Include="../../Runtime/Core/Agent/StructuredOutput.cs" Link="Core/StructuredOutput.cs" />
+    <Compile Include="../../Runtime/Core/Agent/AgentRunBudget.cs" Link="Core/AgentRunBudget.cs" />
     <Compile Include="../../Runtime/Core/Capabilities/CapabilityAddress.cs" Link="Core/CapabilityAddress.cs" />
     <Compile Include="../../Runtime/Core/Capabilities/CapabilityRuntime.cs" Link="Core/CapabilityRuntime.cs" />
     <Compile Include="../../Runtime/Core/Capabilities/CapabilityResultCache.cs" Link="Core/CapabilityResultCache.cs" />
+    <Compile Include="../../Runtime/Core/Capabilities/MainThreadWorkQueue.cs" Link="Core/MainThreadWorkQueue.cs" />
+    <Compile Include="../../Runtime/Core/Execution/IExecutionScheduler.cs" Link="Core/IExecutionScheduler.cs" />
   </ItemGroup>
 
 </Project>

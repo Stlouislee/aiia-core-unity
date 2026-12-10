@@ -27,21 +27,34 @@ namespace AIIA.Core.Capabilities
     {
         private readonly struct CacheKey : IEquatable<CacheKey>
         {
-            private readonly (object, string, string, string, CapabilityOrigin, string, string,
-                bool, bool, bool, string, string) _fields;
+            private readonly string _key;
+            private readonly object _registration;
 
             public CacheKey(string deviceId, CapabilityDescriptor descriptor, CapabilityRequest request)
             {
                 CapabilityCallContext context = request.Context ?? new CapabilityCallContext();
-                _fields = (request.CacheRegistration, (deviceId ?? "local").ToUpperInvariant(),
-                    descriptor.Id.ToUpperInvariant(), descriptor.Version, context.Origin, context.PrincipalId,
-                    context.SessionId, context.IsAuthenticated, context.AllowStateMutation,
-                    context.AllowExternalSideEffects, request.IdempotencyKey, request.ArgumentsJson);
+                EntityRef entity = context.Entity;
+                _registration = request.CacheRegistration;
+                _key = string.Join("\u001f",
+                    (deviceId ?? "local").ToUpperInvariant(),
+                    descriptor.Id.ToUpperInvariant(), descriptor.Version ?? "", context.Origin.ToString(),
+                    context.PrincipalId ?? "", context.SessionId ?? "", context.AgentId ?? "", context.RoleId ?? "",
+                    context.BindingScope ?? "", entity == null ? "" : entity.RootId,
+                    entity == null ? "" : entity.EntityId, context.IsAuthenticated.ToString(),
+                    context.AllowStateMutation.ToString(), context.AllowExternalSideEffects.ToString(),
+                    request.IdempotencyKey ?? "", request.ArgumentsJson ?? "");
             }
 
-            public bool Equals(CacheKey other) => _fields.Equals(other._fields);
+            public bool Equals(CacheKey other) =>
+                object.ReferenceEquals(_registration, other._registration) &&
+                string.Equals(_key, other._key, StringComparison.Ordinal);
             public override bool Equals(object obj) => obj is CacheKey other && Equals(other);
-            public override int GetHashCode() => _fields.GetHashCode();
+            public override int GetHashCode()
+            {
+                int registrationHash = _registration == null
+                    ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_registration);
+                return (registrationHash * 397) ^ StringComparer.Ordinal.GetHashCode(_key);
+            }
         }
 
         private sealed class Entry

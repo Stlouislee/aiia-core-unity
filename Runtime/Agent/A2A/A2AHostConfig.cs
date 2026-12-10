@@ -37,6 +37,10 @@ namespace LiveLink.Agent.A2A
         private bool _enableStreaming = true;
 
         [SerializeField]
+        [Tooltip("Externally reachable base URL, for example https://gateway.example/a2a. Required when the host is not loopback.")]
+        private string _publicUrl = "";
+
+        [SerializeField]
         [Tooltip("Optional Bearer token for authenticating incoming requests. Leave empty to disable auth.")]
         private string _authToken = "";
 
@@ -49,6 +53,26 @@ namespace LiveLink.Agent.A2A
         private int _rateLimitPerMinute;
 
         [SerializeField]
+        [Tooltip("Seconds after last activity before an idle A2A task/context is eligible for cleanup.")]
+        private int _taskRetentionSeconds = 3600;
+
+        [SerializeField]
+        [Tooltip("Maximum retained A2A tasks. Completed tasks are recycled before active tasks. 0 = unlimited.")]
+        private int _maxTasks = 256;
+
+        [SerializeField]
+        [Tooltip("Maximum incomplete-context identities retained. 0 = unlimited.")]
+        private int _maxContexts = 1024;
+
+        [SerializeField]
+        [Tooltip("Maximum messages retained per task. 0 = unlimited.")]
+        private int _maxTaskHistory = 100;
+
+        [SerializeField]
+        [Tooltip("Maximum artifacts retained per task. 0 = unlimited.")]
+        private int _maxTaskArtifacts = 100;
+
+        [SerializeField]
         [Tooltip("Skills this agent exposes to A2A clients. Each skill maps to a set of capabilities.")]
         private List<A2AHostSkill> _skills = new List<A2AHostSkill>();
 
@@ -58,9 +82,20 @@ namespace LiveLink.Agent.A2A
         public string AgentDescription => _agentDescription;
         public string AgentVersion => _agentVersion;
         public bool EnableStreaming => _enableStreaming;
+        public string PublicUrl => _publicUrl;
         public string AuthToken => _authToken;
+
+        public void SetPublicUrl(string publicUrl)
+        {
+            _publicUrl = publicUrl ?? string.Empty;
+        }
         public bool AllowExternalMutationTools => _allowExternalMutationTools;
         public int RateLimitPerMinute => _rateLimitPerMinute;
+        public int TaskRetentionSeconds => _taskRetentionSeconds;
+        public int MaxTasks => _maxTasks;
+        public int MaxContexts => _maxContexts;
+        public int MaxTaskHistory => _maxTaskHistory;
+        public int MaxTaskArtifacts => _maxTaskArtifacts;
         public IReadOnlyList<A2AHostSkill> Skills => _skills;
     }
 

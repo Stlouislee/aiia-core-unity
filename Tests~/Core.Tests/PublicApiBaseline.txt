@@ -1,0 +1,828 @@
+constructor AIIA.Core.Actions.ActionExecutionContext()
+constructor AIIA.Core.Actions.ActionHandle()
+constructor AIIA.Core.Actions.ActionProgress()
+constructor AIIA.Core.Actions.ActionRuntime()
+constructor AIIA.Core.Actions.ActionRuntime(System.Int32, System.TimeSpan)
+constructor AIIA.Core.Actions.InstanceActionCatalog()
+constructor AIIA.Core.Actions.InstanceActionRegistration()
+constructor AIIA.Core.Agent.AgentActivation()
+constructor AIIA.Core.Agent.AgentCapabilityProfile()
+constructor AIIA.Core.Agent.AgentContentPart()
+constructor AIIA.Core.Agent.AgentContext()
+constructor AIIA.Core.Agent.AgentDefinition()
+constructor AIIA.Core.Agent.AgentEvent()
+constructor AIIA.Core.Agent.AgentHost()
+constructor AIIA.Core.Agent.AgentMessage()
+constructor AIIA.Core.Agent.AgentRegistration()
+constructor AIIA.Core.Agent.AgentRequest()
+constructor AIIA.Core.Agent.AgentResponseSchema()
+constructor AIIA.Core.Agent.AgentResult()
+constructor AIIA.Core.Agent.AgentRunCoordinator(System.Int32)
+constructor AIIA.Core.Agent.AgentRunPolicy()
+constructor AIIA.Core.Agent.AgentTrigger()
+constructor AIIA.Core.Agent.AgentTriggerBinding(AIIA.Core.Agent.IApplicationEventBus, AIIA.Core.Agent.AgentRunCoordinator, AIIA.Core.Agent.AgentTrigger, System.Func`3[AIIA.Core.Agent.AgentActivation,System.Threading.CancellationToken,System.Threading.Tasks.Task`1[AIIA.Core.Agent.AgentResult]], System.Func`1[System.Boolean])
+constructor AIIA.Core.Agent.AgentUsage()
+constructor AIIA.Core.Agent.ApplicationEvent()
+constructor AIIA.Core.Agent.ApplicationEventFilter()
+constructor AIIA.Core.Agent.CallbackVoiceOutput(System.Func`3[System.String,System.Threading.CancellationToken,System.Threading.Tasks.Task])
+constructor AIIA.Core.Agent.ChemistryContextResult()
+constructor AIIA.Core.Agent.ContextItem()
+constructor AIIA.Core.Agent.ContextRequest()
+constructor AIIA.Core.Agent.ExecutionBudget()
+constructor AIIA.Core.Agent.ExecutionBudgetTracker(AIIA.Core.Agent.ExecutionBudget, System.DateTimeOffset)
+constructor AIIA.Core.Agent.InMemoryAgentMessageBus(System.Int32)
+constructor AIIA.Core.Agent.InMemoryApplicationEventBus(System.Int32, System.Boolean)
+constructor AIIA.Core.Agent.PushToTalkVoiceInput()
+constructor AIIA.Core.Agent.ScenePlanResult()
+constructor AIIA.Core.Agent.ScenePlanWorld()
+constructor AIIA.Core.Agent.ScriptedAgentRuntime()
+constructor AIIA.Core.Agent.ScriptedChatClient()
+constructor AIIA.Core.Agent.ScriptedTurn()
+constructor AIIA.Core.Agent.TriggerDecision()
+constructor AIIA.Core.Agent.VoiceTurnResult()
+constructor AIIA.Core.Capabilities.CapabilityAddress(System.String, System.String)
+constructor AIIA.Core.Capabilities.CapabilityApprovalRequest()
+constructor AIIA.Core.Capabilities.CapabilityCallContext()
+constructor AIIA.Core.Capabilities.CapabilityDescriptor()
+constructor AIIA.Core.Capabilities.CapabilityInterceptContext()
+constructor AIIA.Core.Capabilities.CapabilityInterceptDecision()
+constructor AIIA.Core.Capabilities.CapabilityInvocationRecord()
+constructor AIIA.Core.Capabilities.CapabilityRequest()
+constructor AIIA.Core.Capabilities.CapabilityResult()
+constructor AIIA.Core.Capabilities.CapabilityResultCache(System.Int32, System.Nullable`1[System.TimeSpan], System.Func`1[System.DateTimeOffset])
+constructor AIIA.Core.Capabilities.CapabilityRuntime(System.Collections.Generic.IEnumerable`1[AIIA.Core.Capabilities.ICapabilityExecutionPolicy], AIIA.Core.Capabilities.ICapabilityRetryPolicy, AIIA.Core.Capabilities.ICapabilityResultCache)
+constructor AIIA.Core.Capabilities.DefaultCapabilityExecutionPolicy()
+constructor AIIA.Core.Capabilities.EntityRef()
+constructor AIIA.Core.Capabilities.MainThreadWorkQueue()
+constructor AIIA.Core.Connectivity.HttpRemoteCapabilityConnection(System.Uri, System.Net.Http.HttpClient, AIIA.Core.Connectivity.IRemoteCapabilityWireCodec, System.Func`2[System.Threading.CancellationToken,System.Threading.Tasks.Task`1[System.String]], System.Nullable`1[System.TimeSpan])
+constructor AIIA.Core.Connectivity.HttpRemoteCapabilityConnection(System.Uri, System.Net.Http.HttpMessageHandler, AIIA.Core.Connectivity.IRemoteCapabilityWireCodec, System.Func`2[System.Threading.CancellationToken,System.Threading.Tasks.Task`1[System.String]], System.Nullable`1[System.TimeSpan])
+constructor AIIA.Core.Connectivity.JsonCapabilityWireCodec()
+constructor AIIA.Core.Connectivity.ReferenceCapabilityGateway()
+constructor AIIA.Core.Connectivity.RemoteCapabilityProvider(AIIA.Core.Connectivity.IRemoteCapabilityConnection, System.Nullable`1[System.TimeSpan], AIIA.Core.Connectivity.IRemoteCapabilityClock, AIIA.Core.Connectivity.IRemoteCapabilityContextProvider)
+constructor AIIA.Core.Connectivity.RemoteCapabilityProvider(AIIA.Core.Connectivity.IRemoteCapabilityConnectionResolver, System.Nullable`1[System.TimeSpan], AIIA.Core.Connectivity.IRemoteCapabilityClock, AIIA.Core.Connectivity.IRemoteCapabilityContextProvider)
+constructor AIIA.Core.Execution.DirectExecutionScheduler()
+constructor AIIA.Core.Perception.ControllerRay()
+constructor AIIA.Core.Perception.PerceptionFrame()
+constructor AIIA.Core.Perception.PointableEntity()
+constructor AIIA.Core.Perception.UnavailablePerceptionSource(System.String, AIIA.Core.Perception.PerceptionModality, System.String)
+constructor AIIA.Core.Platform.EnvironmentCredentialProvider()
+constructor AIIA.Core.Scenes.EntityIdentity()
+constructor AIIA.Core.Scenes.SceneChange()
+constructor AIIA.Core.Scenes.SceneDelta()
+constructor AIIA.Core.Scenes.SceneRecoveryResult()
+constructor AIIA.Core.Scenes.SceneRevisionCursor()
+constructor AIIA.Core.Scenes.SceneRevisionLog(System.Int32)
+constructor AIIA.Core.Scenes.SceneSnapshot()
+enum AIIA.Core.Actions.ActionState.Cancelled
+enum AIIA.Core.Actions.ActionState.Failed
+enum AIIA.Core.Actions.ActionState.Pending
+enum AIIA.Core.Actions.ActionState.PendingApproval
+enum AIIA.Core.Actions.ActionState.Running
+enum AIIA.Core.Actions.ActionState.Succeeded
+enum AIIA.Core.Actions.ActionState.Unknown
+enum AIIA.Core.Agent.AgentBindingScope.Application
+enum AIIA.Core.Agent.AgentBindingScope.Entity
+enum AIIA.Core.Agent.AgentBindingScope.Scene
+enum AIIA.Core.Agent.AgentBindingScope.User
+enum AIIA.Core.Agent.AgentContentKind.Audio
+enum AIIA.Core.Agent.AgentContentKind.EntityRef
+enum AIIA.Core.Agent.AgentContentKind.Image
+enum AIIA.Core.Agent.AgentContentKind.Json
+enum AIIA.Core.Agent.AgentContentKind.Text
+enum AIIA.Core.Agent.AgentEventType.ActionProgress
+enum AIIA.Core.Agent.AgentEventType.Completed
+enum AIIA.Core.Agent.AgentEventType.ContextInjected
+enum AIIA.Core.Agent.AgentEventType.Failed
+enum AIIA.Core.Agent.AgentEventType.InputRequired
+enum AIIA.Core.Agent.AgentEventType.TextDelta
+enum AIIA.Core.Agent.AgentEventType.ToolCall
+enum AIIA.Core.Agent.AgentEventType.ToolResult
+enum AIIA.Core.Agent.BusyPolicy.Coalesce
+enum AIIA.Core.Agent.BusyPolicy.Drop
+enum AIIA.Core.Agent.BusyPolicy.Queue
+enum AIIA.Core.Agent.ContextType.Agent
+enum AIIA.Core.Agent.ContextType.Application
+enum AIIA.Core.Agent.ContextType.Interaction
+enum AIIA.Core.Agent.ContextType.Spatial
+enum AIIA.Core.Agent.ContextType.Task
+enum AIIA.Core.Agent.ContextType.User
+enum AIIA.Core.Capabilities.CapabilityEffect.ExternalSideEffect
+enum AIIA.Core.Capabilities.CapabilityEffect.ReadOnly
+enum AIIA.Core.Capabilities.CapabilityEffect.StateMutation
+enum AIIA.Core.Capabilities.CapabilityInterceptKind.Allow
+enum AIIA.Core.Capabilities.CapabilityInterceptKind.Deny
+enum AIIA.Core.Capabilities.CapabilityInterceptKind.RequireApproval
+enum AIIA.Core.Capabilities.CapabilityOrigin.A2A
+enum AIIA.Core.Capabilities.CapabilityOrigin.InProcess
+enum AIIA.Core.Capabilities.CapabilityOrigin.Mcp
+enum AIIA.Core.Capabilities.CapabilityOrigin.Remote
+enum AIIA.Core.Capabilities.CapabilityOrigin.WebSocket
+enum AIIA.Core.Capabilities.CapabilityOutcome.Failed
+enum AIIA.Core.Capabilities.CapabilityOutcome.Succeeded
+enum AIIA.Core.Capabilities.CapabilityOutcome.Unknown
+enum AIIA.Core.Capabilities.ExecutionAffinity.Any
+enum AIIA.Core.Capabilities.ExecutionAffinity.Background
+enum AIIA.Core.Capabilities.ExecutionAffinity.MainThread
+enum AIIA.Core.Capabilities.ExecutionAffinity.Remote
+enum AIIA.Core.Perception.PerceptionModality.Auditory
+enum AIIA.Core.Perception.PerceptionModality.Behavioral
+enum AIIA.Core.Perception.PerceptionModality.Semantic
+enum AIIA.Core.Perception.PerceptionModality.Spatial
+enum AIIA.Core.Perception.PerceptionModality.Structural
+enum AIIA.Core.Perception.PerceptionModality.Visual
+enum AIIA.Core.Scenes.SceneRecoveryIssue.ConflictingDuplicate
+enum AIIA.Core.Scenes.SceneRecoveryIssue.Gap
+enum AIIA.Core.Scenes.SceneRecoveryIssue.IncarnationMismatch
+enum AIIA.Core.Scenes.SceneRecoveryIssue.InvalidDelta
+enum AIIA.Core.Scenes.SceneRecoveryIssue.InvalidSnapshot
+enum AIIA.Core.Scenes.SceneRecoveryIssue.None
+enum AIIA.Core.Scenes.SceneRecoveryIssue.SnapshotRequired
+field AIIA.Core.Actions.NavigationAction.DefaultTimeout : System.TimeSpan
+field AIIA.Core.Agent.ContextAssembler.RenderHeader : System.String
+field AIIA.Core.Agent.ReferenceScenarios.ChemistryActivityJson : System.String
+field AIIA.Core.Agent.ReferenceScenarios.ChemistrySpatialMarker : System.String
+field AIIA.Core.Capabilities.CapabilityErrorCodes.ApprovalDenied : System.String
+field AIIA.Core.Capabilities.CapabilityErrorCodes.ApprovalRequired : System.String
+field AIIA.Core.Capabilities.CapabilityErrorCodes.Cancelled : System.String
+field AIIA.Core.Capabilities.CapabilityErrorCodes.DeviceNotFound : System.String
+field AIIA.Core.Capabilities.CapabilityErrorCodes.ExecutionFailed : System.String
+field AIIA.Core.Capabilities.CapabilityErrorCodes.InvalidRequest : System.String
+field AIIA.Core.Capabilities.CapabilityErrorCodes.NotFound : System.String
+field AIIA.Core.Capabilities.CapabilityErrorCodes.OutcomeUnknown : System.String
+field AIIA.Core.Capabilities.CapabilityErrorCodes.PermissionDenied : System.String
+field AIIA.Core.Capabilities.CapabilityErrorCodes.Timeout : System.String
+field AIIA.Core.Capabilities.CapabilityErrorCodes.Unavailable : System.String
+field AIIA.Core.Connectivity.HttpRemoteCapabilityConnection.DiscoveryRelativePath : System.String
+field AIIA.Core.Connectivity.JsonCapabilityWireCodec.JsonMediaType : System.String
+method AIIA.Core.Actions.ActionRuntime.Cancel(System.String) : System.Boolean
+method AIIA.Core.Actions.ActionRuntime.PruneCompleted(System.DateTimeOffset) : System.Int32
+method AIIA.Core.Actions.ActionRuntime.Start(System.String, System.String, System.String, System.Func`2[AIIA.Core.Actions.ActionExecutionContext,System.Threading.Tasks.Task`1[System.String]], System.Threading.CancellationToken, System.Nullable`1[System.TimeSpan], System.Boolean, System.Func`2[System.Threading.CancellationToken,System.Threading.Tasks.Task`1[System.Boolean]]) : AIIA.Core.Actions.ActionHandle
+method AIIA.Core.Actions.ActionRuntime.TryGet(System.String, AIIA.Core.Actions.ActionHandle&) : System.Boolean
+method AIIA.Core.Actions.InstanceActionCatalog.InvokeAsync(AIIA.Core.Actions.ActionRuntime, System.String, System.String, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Actions.ActionHandle]
+method AIIA.Core.Actions.InstanceActionCatalog.List() : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Actions.InstanceActionRegistration]
+method AIIA.Core.Actions.InstanceActionCatalog.Register(AIIA.Core.Actions.InstanceActionRegistration) : System.Void
+method AIIA.Core.Actions.InstanceActionCatalog.Unregister(System.String) : System.Boolean
+method AIIA.Core.Actions.InstanceActionCatalog.UnregisterInstance(System.String) : System.Int32
+method AIIA.Core.Actions.NavigationAction.Start(AIIA.Core.Actions.ActionRuntime, System.String, System.Func`2[AIIA.Core.Actions.ActionExecutionContext,System.Threading.Tasks.Task], System.Threading.CancellationToken, System.Nullable`1[System.TimeSpan]) : AIIA.Core.Actions.ActionHandle
+method AIIA.Core.Agent.AgentCapabilityProfile.IsCapabilityAllowed(System.String, AIIA.Core.Capabilities.CapabilityEffect) : System.Boolean
+method AIIA.Core.Agent.AgentCapabilityProfile.IsEntityAllowed(System.String) : System.Boolean
+method AIIA.Core.Agent.AgentContentPart.FromBytes(AIIA.Core.Agent.AgentContentKind, System.String, System.Byte[], System.String) : AIIA.Core.Agent.AgentContentPart
+method AIIA.Core.Agent.AgentContentPart.FromEntity(System.String, System.String) : AIIA.Core.Agent.AgentContentPart
+method AIIA.Core.Agent.AgentContentPart.FromJson(System.String, System.String) : AIIA.Core.Agent.AgentContentPart
+method AIIA.Core.Agent.AgentContentPart.FromText(System.String) : AIIA.Core.Agent.AgentContentPart
+method AIIA.Core.Agent.AgentContentRenderer.Render(System.Collections.Generic.IEnumerable`1[AIIA.Core.Agent.AgentContentPart]) : System.String
+method AIIA.Core.Agent.AgentDefinition.SessionKey(System.String, System.String) : System.String
+method AIIA.Core.Agent.AgentHost.List() : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Agent.AgentRegistration]
+method AIIA.Core.Agent.AgentHost.Register(AIIA.Core.Agent.AgentDefinition, AIIA.Core.Agent.IAgentRuntime) : System.Void
+method AIIA.Core.Agent.AgentHost.TryGet(System.String, AIIA.Core.Agent.AgentRegistration&) : System.Boolean
+method AIIA.Core.Agent.AgentHost.Unregister(System.String) : System.Boolean
+method AIIA.Core.Agent.AgentRequest.FromMessage(System.String, System.String) : AIIA.Core.Agent.AgentRequest
+method AIIA.Core.Agent.AgentRunBudget.Enter(AIIA.Core.Agent.ExecutionBudgetTracker) : System.IDisposable
+method AIIA.Core.Agent.AgentRunBudget.TryConsumeActivation(System.DateTimeOffset, System.String&) : System.Boolean
+method AIIA.Core.Agent.AgentRunBudget.TryConsumeTokens(System.Int32, System.DateTimeOffset, System.String&) : System.Boolean
+method AIIA.Core.Agent.AgentRunBudget.TryConsumeToolCall(System.DateTimeOffset, System.String&) : System.Boolean
+method AIIA.Core.Agent.AgentRunCoordinator.Evaluate(AIIA.Core.Agent.AgentTrigger, AIIA.Core.Agent.ApplicationEvent, System.Boolean, System.DateTimeOffset) : AIIA.Core.Agent.TriggerDecision
+method AIIA.Core.Agent.AgentRunCoordinator.RecordActivation(System.String, System.DateTimeOffset) : System.Void
+method AIIA.Core.Agent.AgentRunCoordinator.TryDequeue(AIIA.Core.Agent.AgentActivation&) : System.Boolean
+method AIIA.Core.Agent.AgentTrigger.Matches(AIIA.Core.Agent.ApplicationEvent) : System.Boolean
+method AIIA.Core.Agent.AgentTriggerBinding.Dispose() : System.Void
+method AIIA.Core.Agent.AgentTurnComposer.Build(AIIA.Core.Agent.AgentRequest, AIIA.Core.Agent.AgentContext) : System.String
+method AIIA.Core.Agent.ApplicationEventFilter.Matches(AIIA.Core.Agent.ApplicationEvent) : System.Boolean
+method AIIA.Core.Agent.ApplicationEventFilter.SeverityRank(System.String) : System.Int32
+method AIIA.Core.Agent.CallbackVoiceOutput.SpeakAsync(System.String, System.Threading.CancellationToken) : System.Threading.Tasks.Task
+method AIIA.Core.Agent.CallbackVoiceOutput.Stop() : System.Void
+method AIIA.Core.Agent.ContextAssembler.Assemble(System.Collections.Generic.IEnumerable`1[AIIA.Core.Agent.ContextItem], AIIA.Core.Agent.ContextRequest) : AIIA.Core.Agent.AgentContext
+method AIIA.Core.Agent.ContextAssembler.CollectAsync(System.Collections.Generic.IEnumerable`1[AIIA.Core.Agent.IContextProvider], AIIA.Core.Agent.ContextRequest, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Agent.AgentContext]
+method AIIA.Core.Agent.ContextAssembler.EstimateItemTokens(AIIA.Core.Agent.ContextItem) : System.Int32
+method AIIA.Core.Agent.ContextAssembler.EstimateTokens(System.String) : System.Int32
+method AIIA.Core.Agent.ContextItem.IsFresh(System.DateTimeOffset) : System.Boolean
+method AIIA.Core.Agent.ExecutionBudget.Unlimited() : AIIA.Core.Agent.ExecutionBudget
+method AIIA.Core.Agent.ExecutionBudgetTracker.ExhaustedReason(System.DateTimeOffset) : System.String
+method AIIA.Core.Agent.ExecutionBudgetTracker.IsWallTimeExhausted(System.DateTimeOffset) : System.Boolean
+method AIIA.Core.Agent.ExecutionBudgetTracker.TryConsumeActivation(System.DateTimeOffset) : System.Boolean
+method AIIA.Core.Agent.ExecutionBudgetTracker.TryConsumeTokens(System.Int32) : System.Boolean
+method AIIA.Core.Agent.ExecutionBudgetTracker.TryConsumeToolCall() : System.Boolean
+method AIIA.Core.Agent.IAgentMessageBus.Publish(AIIA.Core.Agent.AgentMessage) : System.Void
+method AIIA.Core.Agent.IAgentMessageBus.Subscribe(System.String, System.Action`1[AIIA.Core.Agent.AgentMessage]) : System.IDisposable
+method AIIA.Core.Agent.IAgentRuntime.RunAsync(AIIA.Core.Agent.AgentRequest, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Agent.AgentResult]
+method AIIA.Core.Agent.IAgentRuntime.RunStreamingAsync(AIIA.Core.Agent.AgentRequest, System.Threading.CancellationToken) : System.Collections.Generic.IAsyncEnumerable`1[AIIA.Core.Agent.AgentEvent]
+method AIIA.Core.Agent.IApplicationEventBus.Publish(AIIA.Core.Agent.ApplicationEvent) : System.Void
+method AIIA.Core.Agent.IApplicationEventBus.Recent(System.Int32) : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Agent.ApplicationEvent]
+method AIIA.Core.Agent.IApplicationEventBus.Subscribe(AIIA.Core.Agent.ApplicationEventFilter, System.Action`1[AIIA.Core.Agent.ApplicationEvent]) : System.IDisposable
+method AIIA.Core.Agent.IContextProvider.CollectAsync(AIIA.Core.Agent.ContextRequest, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Agent.ContextItem]]
+method AIIA.Core.Agent.IVoiceInput.TranscribeAsync(System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[System.String]
+method AIIA.Core.Agent.IVoiceOutput.SpeakAsync(System.String, System.Threading.CancellationToken) : System.Threading.Tasks.Task
+method AIIA.Core.Agent.IVoiceOutput.Stop() : System.Void
+method AIIA.Core.Agent.InMemoryAgentMessageBus.Publish(AIIA.Core.Agent.AgentMessage) : System.Void
+method AIIA.Core.Agent.InMemoryAgentMessageBus.Recent() : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Agent.AgentMessage]
+method AIIA.Core.Agent.InMemoryAgentMessageBus.Subscribe(System.String, System.Action`1[AIIA.Core.Agent.AgentMessage]) : System.IDisposable
+method AIIA.Core.Agent.InMemoryApplicationEventBus.Publish(AIIA.Core.Agent.ApplicationEvent) : System.Void
+method AIIA.Core.Agent.InMemoryApplicationEventBus.Recent(System.Int32) : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Agent.ApplicationEvent]
+method AIIA.Core.Agent.InMemoryApplicationEventBus.Subscribe(AIIA.Core.Agent.ApplicationEventFilter, System.Action`1[AIIA.Core.Agent.ApplicationEvent]) : System.IDisposable
+method AIIA.Core.Agent.PushToTalkVoiceInput.Push(System.String) : System.Void
+method AIIA.Core.Agent.PushToTalkVoiceInput.TranscribeAsync(System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[System.String]
+method AIIA.Core.Agent.ReferenceScenarios.ChemistryTokenBudget() : System.Int32
+method AIIA.Core.Agent.ReferenceScenarios.CollectChemistryContextAsync(System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Agent.AgentContext]
+method AIIA.Core.Agent.ReferenceScenarios.RunChemistryContextAsync(AIIA.Core.Agent.IAgentRuntime, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Agent.ChemistryContextResult]
+method AIIA.Core.Agent.ReferenceScenarios.RunScenePlanAsync(AIIA.Core.Agent.IAgentRuntime, System.Func`2[System.Threading.CancellationToken,System.Threading.Tasks.Task`1[System.Boolean]], AIIA.Core.Actions.ActionRuntime, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Agent.ScenePlanResult]
+method AIIA.Core.Agent.ReferenceScenarios.RunTutorWrongStepAsync(AIIA.Core.Agent.IAgentRuntime, AIIA.Core.Agent.IApplicationEventBus, AIIA.Core.Agent.AgentRunCoordinator, AIIA.Core.Agent.AgentTrigger, System.Boolean, System.DateTimeOffset, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Agent.AgentResult]
+method AIIA.Core.Agent.ReferenceScenarios.StudentCanInvoke(AIIA.Core.Agent.AgentCapabilityProfile, System.String, System.String) : System.Boolean
+method AIIA.Core.Agent.ReferenceScenarios.TutorSchema() : AIIA.Core.Agent.AgentResponseSchema
+method AIIA.Core.Agent.ReferenceScenarios.WaitAsync(AIIA.Core.Actions.ActionRuntime, System.String, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Actions.ActionHandle]
+method AIIA.Core.Agent.ScenePlanResult.Undo() : System.Boolean
+method AIIA.Core.Agent.ScenePlanWorld.Apply(System.String) : System.Void
+method AIIA.Core.Agent.ScenePlanWorld.Contains(System.String) : System.Boolean
+method AIIA.Core.Agent.ScenePlanWorld.ReadOperations(System.String) : System.Collections.Generic.IList`1[System.String]
+method AIIA.Core.Agent.ScenePlanWorld.ToJson() : System.String
+method AIIA.Core.Agent.ScenePlanWorld.Undo() : System.Boolean
+method AIIA.Core.Agent.ScriptedAgentRuntime.Add(AIIA.Core.Agent.ScriptedTurn) : AIIA.Core.Agent.ScriptedAgentRuntime
+method AIIA.Core.Agent.ScriptedAgentRuntime.AddText(System.String, System.String) : AIIA.Core.Agent.ScriptedAgentRuntime
+method AIIA.Core.Agent.ScriptedAgentRuntime.RunAsync(AIIA.Core.Agent.AgentRequest, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Agent.AgentResult]
+method AIIA.Core.Agent.ScriptedAgentRuntime.RunStreamingAsync(AIIA.Core.Agent.AgentRequest, System.Threading.CancellationToken) : System.Collections.Generic.IAsyncEnumerable`1[AIIA.Core.Agent.AgentEvent]
+method AIIA.Core.Agent.ScriptedChatClient.Cancelled() : AIIA.Core.Agent.ScriptedChatClient
+method AIIA.Core.Agent.ScriptedChatClient.RunAsync(AIIA.Core.Agent.AgentRequest, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Agent.AgentResult]
+method AIIA.Core.Agent.ScriptedChatClient.RunStreamingAsync(AIIA.Core.Agent.AgentRequest, System.Threading.CancellationToken) : System.Collections.Generic.IAsyncEnumerable`1[AIIA.Core.Agent.AgentEvent]
+method AIIA.Core.Agent.ScriptedChatClient.StructuredOutput(System.String) : AIIA.Core.Agent.ScriptedChatClient
+method AIIA.Core.Agent.ScriptedChatClient.ToolCall(System.String, System.String) : AIIA.Core.Agent.ScriptedChatClient
+method AIIA.Core.Agent.StructuredOutput.Apply(AIIA.Core.Agent.AgentResponseSchema, AIIA.Core.Agent.AgentResult) : AIIA.Core.Agent.AgentResult
+method AIIA.Core.Agent.StructuredOutput.BuildRepairPrompt(AIIA.Core.Agent.AgentResponseSchema, System.String, System.String) : System.String
+method AIIA.Core.Agent.StructuredOutput.SchemaInstruction(AIIA.Core.Agent.AgentResponseSchema) : System.String
+method AIIA.Core.Agent.StructuredOutput.TryDeserialize(System.String, AIIA.Core.Agent.AgentResponseSchema, T&, System.String&) : System.Boolean
+method AIIA.Core.Agent.StructuredOutput.TryDeserialize(System.String, T&, System.String&) : System.Boolean
+method AIIA.Core.Agent.StructuredOutput.TryExtractJsonObject(System.String, System.String&) : System.Boolean
+method AIIA.Core.Agent.StructuredOutput.TryValidateRequired(System.String, System.Collections.Generic.IList`1[System.String], System.String&) : System.Boolean
+method AIIA.Core.Agent.VoiceTurn.RunAsync(AIIA.Core.Agent.IVoiceInput, AIIA.Core.Agent.IAgentRuntime, AIIA.Core.Agent.IVoiceOutput, System.Threading.CancellationToken, System.String) : System.Threading.Tasks.Task`1[AIIA.Core.Agent.VoiceTurnResult]
+method AIIA.Core.Capabilities.CapabilityAddress.Equals(AIIA.Core.Capabilities.CapabilityAddress) : System.Boolean
+method AIIA.Core.Capabilities.CapabilityAddress.Equals(System.Object) : System.Boolean
+method AIIA.Core.Capabilities.CapabilityAddress.GetHashCode() : System.Int32
+method AIIA.Core.Capabilities.CapabilityAddress.Parse(System.String) : AIIA.Core.Capabilities.CapabilityAddress
+method AIIA.Core.Capabilities.CapabilityAddress.ToString() : System.String
+method AIIA.Core.Capabilities.CapabilityAddress.TryParse(System.String, AIIA.Core.Capabilities.CapabilityAddress&) : System.Boolean
+method AIIA.Core.Capabilities.CapabilityCallContext.Clone() : AIIA.Core.Capabilities.CapabilityCallContext
+method AIIA.Core.Capabilities.CapabilityCallContext.CreateInProcess(System.String, System.Boolean, System.Boolean) : AIIA.Core.Capabilities.CapabilityCallContext
+method AIIA.Core.Capabilities.CapabilityDescriptor.Clone() : AIIA.Core.Capabilities.CapabilityDescriptor
+method AIIA.Core.Capabilities.CapabilityInterceptDecision.Allow() : AIIA.Core.Capabilities.CapabilityInterceptDecision
+method AIIA.Core.Capabilities.CapabilityInterceptDecision.Deny(System.String) : AIIA.Core.Capabilities.CapabilityInterceptDecision
+method AIIA.Core.Capabilities.CapabilityInterceptDecision.RequireApproval(System.String) : AIIA.Core.Capabilities.CapabilityInterceptDecision
+method AIIA.Core.Capabilities.CapabilityInterceptor.AfterAsync(AIIA.Core.Capabilities.CapabilityInvocationRecord, System.Threading.CancellationToken) : System.Threading.Tasks.Task
+method AIIA.Core.Capabilities.CapabilityInterceptor.BeforeAsync(AIIA.Core.Capabilities.CapabilityInterceptContext, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Capabilities.CapabilityInterceptDecision]
+method AIIA.Core.Capabilities.CapabilityInterceptor.Evaluate(AIIA.Core.Capabilities.CapabilityInterceptContext) : AIIA.Core.Capabilities.CapabilityInterceptDecision
+method AIIA.Core.Capabilities.CapabilityPolicyDecision.Allow() : AIIA.Core.Capabilities.CapabilityPolicyDecision
+method AIIA.Core.Capabilities.CapabilityPolicyDecision.Deny(System.String) : AIIA.Core.Capabilities.CapabilityPolicyDecision
+method AIIA.Core.Capabilities.CapabilityResult.Error(System.String, System.String, System.String) : AIIA.Core.Capabilities.CapabilityResult
+method AIIA.Core.Capabilities.CapabilityResult.Ok(System.String) : AIIA.Core.Capabilities.CapabilityResult
+method AIIA.Core.Capabilities.CapabilityResult.Unknown(System.String, System.String, System.String) : AIIA.Core.Capabilities.CapabilityResult
+method AIIA.Core.Capabilities.CapabilityResultCache.Clear() : System.Void
+method AIIA.Core.Capabilities.CapabilityResultCache.Store(System.String, AIIA.Core.Capabilities.CapabilityDescriptor, AIIA.Core.Capabilities.CapabilityRequest, AIIA.Core.Capabilities.CapabilityResult) : System.Void
+method AIIA.Core.Capabilities.CapabilityResultCache.TryGet(System.String, AIIA.Core.Capabilities.CapabilityDescriptor, AIIA.Core.Capabilities.CapabilityRequest, AIIA.Core.Capabilities.CapabilityResult&) : System.Boolean
+method AIIA.Core.Capabilities.CapabilityRuntime.AddInterceptor(AIIA.Core.Capabilities.ICapabilityInterceptor) : System.Void
+method AIIA.Core.Capabilities.CapabilityRuntime.InvokeAsync(AIIA.Core.Capabilities.CapabilityRequest, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Capabilities.CapabilityResult]
+method AIIA.Core.Capabilities.CapabilityRuntime.ListCapabilities(AIIA.Core.Capabilities.CapabilityCallContext) : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Capabilities.CapabilityDescriptor]
+method AIIA.Core.Capabilities.CapabilityRuntime.RegisterProvider(AIIA.Core.Capabilities.ICapabilityProvider, System.String) : System.Void
+method AIIA.Core.Capabilities.CapabilityRuntime.SetApprovalProvider(AIIA.Core.Capabilities.IApprovalProvider, System.Nullable`1[System.TimeSpan]) : System.Void
+method AIIA.Core.Capabilities.CapabilityRuntime.UnregisterProvider(System.String) : System.Boolean
+method AIIA.Core.Capabilities.DefaultCapabilityExecutionPolicy.Evaluate(AIIA.Core.Capabilities.CapabilityDescriptor, AIIA.Core.Capabilities.CapabilityCallContext) : AIIA.Core.Capabilities.CapabilityPolicyDecision
+method AIIA.Core.Capabilities.EntityRef.Clone() : AIIA.Core.Capabilities.EntityRef
+method AIIA.Core.Capabilities.EntityRef.IsWithinRoot(System.String) : System.Boolean
+method AIIA.Core.Capabilities.EntityRef.SameEntity(AIIA.Core.Capabilities.EntityRef) : System.Boolean
+method AIIA.Core.Capabilities.HighRiskMutation.RequiresApproval(System.String) : System.Boolean
+method AIIA.Core.Capabilities.IApprovalProvider.ApproveAsync(AIIA.Core.Capabilities.CapabilityApprovalRequest, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[System.Boolean]
+method AIIA.Core.Capabilities.ICapabilityContextAwareProvider.GetCapabilities(AIIA.Core.Capabilities.CapabilityCallContext) : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Capabilities.CapabilityDescriptor]
+method AIIA.Core.Capabilities.ICapabilityExecutionPolicy.Evaluate(AIIA.Core.Capabilities.CapabilityDescriptor, AIIA.Core.Capabilities.CapabilityCallContext) : AIIA.Core.Capabilities.CapabilityPolicyDecision
+method AIIA.Core.Capabilities.ICapabilityInterceptor.AfterAsync(AIIA.Core.Capabilities.CapabilityInvocationRecord, System.Threading.CancellationToken) : System.Threading.Tasks.Task
+method AIIA.Core.Capabilities.ICapabilityInterceptor.BeforeAsync(AIIA.Core.Capabilities.CapabilityInterceptContext, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Capabilities.CapabilityInterceptDecision]
+method AIIA.Core.Capabilities.ICapabilityInterceptor.Evaluate(AIIA.Core.Capabilities.CapabilityInterceptContext) : AIIA.Core.Capabilities.CapabilityInterceptDecision
+method AIIA.Core.Capabilities.ICapabilityMissingReason.TryGetMissingReason(AIIA.Core.Capabilities.CapabilityCallContext, System.String, System.String&, System.String&) : System.Boolean
+method AIIA.Core.Capabilities.ICapabilityProvider.GetCapabilities() : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Capabilities.CapabilityDescriptor]
+method AIIA.Core.Capabilities.ICapabilityProvider.InvokeAsync(AIIA.Core.Capabilities.CapabilityRequest, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Capabilities.CapabilityResult]
+method AIIA.Core.Capabilities.ICapabilityResultCache.Store(System.String, AIIA.Core.Capabilities.CapabilityDescriptor, AIIA.Core.Capabilities.CapabilityRequest, AIIA.Core.Capabilities.CapabilityResult) : System.Void
+method AIIA.Core.Capabilities.ICapabilityResultCache.TryGet(System.String, AIIA.Core.Capabilities.CapabilityDescriptor, AIIA.Core.Capabilities.CapabilityRequest, AIIA.Core.Capabilities.CapabilityResult&) : System.Boolean
+method AIIA.Core.Capabilities.ICapabilityRetryPolicy.GetRetryDelay(AIIA.Core.Capabilities.CapabilityDescriptor, AIIA.Core.Capabilities.CapabilityRequest, AIIA.Core.Capabilities.CapabilityResult, System.Int32) : System.Nullable`1[System.TimeSpan]
+method AIIA.Core.Capabilities.IRefreshableCapabilityProvider.RefreshIfStaleAsync(AIIA.Core.Capabilities.CapabilityCallContext, System.Threading.CancellationToken) : System.Threading.Tasks.Task
+method AIIA.Core.Capabilities.MainThreadWorkQueue.ClearQueue() : System.Void
+method AIIA.Core.Capabilities.MainThreadWorkQueue.Dispose() : System.Void
+method AIIA.Core.Capabilities.MainThreadWorkQueue.ExecuteAsync(System.Func`1[T], System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[T]
+method AIIA.Core.Capabilities.MainThreadWorkQueue.ExecuteAsync(System.Func`2[System.Threading.CancellationToken,System.Threading.Tasks.Task`1[T]], System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[T]
+method AIIA.Core.Capabilities.MainThreadWorkQueue.TryEnqueue(System.Action) : System.Boolean
+method AIIA.Core.Capabilities.MainThreadWorkQueue.TryStartNext() : System.Boolean
+method AIIA.Core.Connectivity.HttpRemoteCapabilityConnection.DiscoverAsync(System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Capabilities.CapabilityDescriptor]]
+method AIIA.Core.Connectivity.HttpRemoteCapabilityConnection.Dispose() : System.Void
+method AIIA.Core.Connectivity.HttpRemoteCapabilityConnection.InvokeAsync(AIIA.Core.Capabilities.CapabilityRequest, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Capabilities.CapabilityResult]
+method AIIA.Core.Connectivity.IRemoteCapabilityConnection.DiscoverAsync(System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Capabilities.CapabilityDescriptor]]
+method AIIA.Core.Connectivity.IRemoteCapabilityConnection.InvokeAsync(AIIA.Core.Capabilities.CapabilityRequest, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Capabilities.CapabilityResult]
+method AIIA.Core.Connectivity.IRemoteCapabilityConnectionResolver.Resolve(AIIA.Core.Capabilities.CapabilityCallContext) : AIIA.Core.Connectivity.IRemoteCapabilityConnection
+method AIIA.Core.Connectivity.IRemoteCapabilityContextProvider.GetContext() : AIIA.Core.Capabilities.CapabilityCallContext
+method AIIA.Core.Connectivity.IRemoteCapabilityWireCodec.DeserializeDiscoverResponse(System.String) : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Capabilities.CapabilityDescriptor]
+method AIIA.Core.Connectivity.IRemoteCapabilityWireCodec.DeserializeInvokeResponse(System.String) : AIIA.Core.Capabilities.CapabilityResult
+method AIIA.Core.Connectivity.IRemoteCapabilityWireCodec.SerializeInvokeRequest(AIIA.Core.Capabilities.CapabilityRequest) : System.String
+method AIIA.Core.Connectivity.JsonCapabilityWireCodec.DeserializeDiscoverResponse(System.String) : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Capabilities.CapabilityDescriptor]
+method AIIA.Core.Connectivity.JsonCapabilityWireCodec.DeserializeInvokeRequest(System.String) : AIIA.Core.Capabilities.CapabilityRequest
+method AIIA.Core.Connectivity.JsonCapabilityWireCodec.DeserializeInvokeResponse(System.String) : AIIA.Core.Capabilities.CapabilityResult
+method AIIA.Core.Connectivity.JsonCapabilityWireCodec.SerializeDiscoverResponse(System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Capabilities.CapabilityDescriptor]) : System.String
+method AIIA.Core.Connectivity.JsonCapabilityWireCodec.SerializeInvokeRequest(AIIA.Core.Capabilities.CapabilityRequest) : System.String
+method AIIA.Core.Connectivity.JsonCapabilityWireCodec.SerializeInvokeResponse(AIIA.Core.Capabilities.CapabilityResult) : System.String
+method AIIA.Core.Connectivity.ReferenceCapabilityGateway.Register(AIIA.Core.Capabilities.CapabilityDescriptor, System.Func`2[System.String,AIIA.Core.Capabilities.CapabilityResult]) : System.Void
+method AIIA.Core.Connectivity.RemoteCapabilityProvider.GetCapabilities() : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Capabilities.CapabilityDescriptor]
+method AIIA.Core.Connectivity.RemoteCapabilityProvider.GetCapabilities(AIIA.Core.Capabilities.CapabilityCallContext) : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Capabilities.CapabilityDescriptor]
+method AIIA.Core.Connectivity.RemoteCapabilityProvider.InvokeAsync(AIIA.Core.Capabilities.CapabilityRequest, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Capabilities.CapabilityResult]
+method AIIA.Core.Connectivity.RemoteCapabilityProvider.RefreshAsync(AIIA.Core.Capabilities.CapabilityCallContext, System.Threading.CancellationToken) : System.Threading.Tasks.Task
+method AIIA.Core.Connectivity.RemoteCapabilityProvider.RefreshAsync(System.Threading.CancellationToken) : System.Threading.Tasks.Task
+method AIIA.Core.Connectivity.RemoteCapabilityProvider.RefreshIfStaleAsync(AIIA.Core.Capabilities.CapabilityCallContext, System.Threading.CancellationToken) : System.Threading.Tasks.Task
+method AIIA.Core.Connectivity.RemoteCapabilityProvider.RefreshIfStaleAsync(System.Threading.CancellationToken) : System.Threading.Tasks.Task
+method AIIA.Core.Connectivity.RemoteCapabilityProvider.TryGetMissingReason(AIIA.Core.Capabilities.CapabilityCallContext, System.String, System.String&, System.String&) : System.Boolean
+method AIIA.Core.Execution.DirectExecutionScheduler.ExecuteAsync(System.Func`1[T], System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[T]
+method AIIA.Core.Execution.DirectExecutionScheduler.ExecuteAsync(System.Func`2[System.Threading.CancellationToken,System.Threading.Tasks.Task`1[T]], System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[T]
+method AIIA.Core.Execution.IExecutionScheduler.ExecuteAsync(System.Func`1[T], System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[T]
+method AIIA.Core.Execution.IExecutionScheduler.ExecuteAsync(System.Func`2[System.Threading.CancellationToken,System.Threading.Tasks.Task`1[T]], System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[T]
+method AIIA.Core.Perception.ControllerPointResolver.TryResolve(AIIA.Core.Perception.ControllerRay, System.Collections.Generic.IList`1[AIIA.Core.Perception.PointableEntity], AIIA.Core.Capabilities.EntityRef&) : System.Boolean
+method AIIA.Core.Perception.IPerceptionSource.CaptureAsync(System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Perception.PerceptionFrame]
+method AIIA.Core.Perception.PerceptionContent.Inject(AIIA.Core.Agent.AgentRequest, AIIA.Core.Perception.PerceptionFrame, System.Int32) : System.Void
+method AIIA.Core.Perception.PerceptionContent.InjectAsync(AIIA.Core.Agent.AgentRequest, AIIA.Core.Perception.IPerceptionSource, System.Threading.CancellationToken) : System.Threading.Tasks.Task
+method AIIA.Core.Perception.PerceptionContent.ToImageContent(AIIA.Core.Perception.PerceptionFrame) : AIIA.Core.Agent.AgentContentPart
+method AIIA.Core.Perception.UnavailablePerceptionSource.CaptureAsync(System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[AIIA.Core.Perception.PerceptionFrame]
+method AIIA.Core.Platform.EnvironmentCredentialProvider.GetCredential(System.String) : System.String
+method AIIA.Core.Platform.ICredentialProvider.GetCredential(System.String) : System.String
+method AIIA.Core.Platform.IStorageProvider.ReadTextAsync(System.String, System.Threading.CancellationToken) : System.Threading.Tasks.Task`1[System.String]
+method AIIA.Core.Platform.IStorageProvider.WriteTextAsync(System.String, System.String, System.Threading.CancellationToken) : System.Threading.Tasks.Task
+method AIIA.Core.Scenes.SceneRevisionLog.Append(System.String, System.String, System.String) : AIIA.Core.Scenes.SceneChange
+method AIIA.Core.Scenes.SceneRevisionLog.GetDelta(System.Int64, System.String, System.String, System.String) : AIIA.Core.Scenes.SceneDelta
+method AIIA.Core.Scenes.SceneSnapshotDeltaJoin.Join(AIIA.Core.Scenes.SceneSnapshot, System.Collections.Generic.IEnumerable`1[AIIA.Core.Scenes.SceneDelta]) : AIIA.Core.Scenes.SceneRecoveryResult
+property AIIA.Core.Actions.ActionExecutionContext.ActionId : System.String
+property AIIA.Core.Actions.ActionExecutionContext.ArgumentsJson : System.String
+property AIIA.Core.Actions.ActionExecutionContext.CancellationToken : System.Threading.CancellationToken
+property AIIA.Core.Actions.ActionExecutionContext.InstanceId : System.String
+property AIIA.Core.Actions.ActionExecutionContext.Progress : System.IProgress`1[AIIA.Core.Actions.ActionProgress]
+property AIIA.Core.Actions.ActionHandle.ActionId : System.String
+property AIIA.Core.Actions.ActionHandle.CommittedRevision : System.Nullable`1[System.Int64]
+property AIIA.Core.Actions.ActionHandle.Error : System.String
+property AIIA.Core.Actions.ActionHandle.InstanceId : System.String
+property AIIA.Core.Actions.ActionHandle.Name : System.String
+property AIIA.Core.Actions.ActionHandle.Progress : System.Single
+property AIIA.Core.Actions.ActionHandle.ResultJson : System.String
+property AIIA.Core.Actions.ActionHandle.State : AIIA.Core.Actions.ActionState
+property AIIA.Core.Actions.ActionProgress.Message : System.String
+property AIIA.Core.Actions.ActionProgress.Value : System.Single
+property AIIA.Core.Actions.InstanceActionRegistration.ActionId : System.String
+property AIIA.Core.Actions.InstanceActionRegistration.CapabilityId : System.String
+property AIIA.Core.Actions.InstanceActionRegistration.Description : System.String
+property AIIA.Core.Actions.InstanceActionRegistration.InputSchema : System.String
+property AIIA.Core.Actions.InstanceActionRegistration.InstanceId : System.String
+property AIIA.Core.Actions.InstanceActionRegistration.Invoke : System.Func`2[AIIA.Core.Actions.ActionExecutionContext,System.Threading.Tasks.Task`1[System.String]]
+property AIIA.Core.Actions.InstanceActionRegistration.IsAlive : System.Func`1[System.Boolean]
+property AIIA.Core.Actions.InstanceActionRegistration.IsMutation : System.Boolean
+property AIIA.Core.Agent.AgentActivation.AllowStateMutation : System.Boolean
+property AIIA.Core.Agent.AgentActivation.Context : AIIA.Core.Agent.AgentContext
+property AIIA.Core.Agent.AgentActivation.Event : AIIA.Core.Agent.ApplicationEvent
+property AIIA.Core.Agent.AgentActivation.Message : System.String
+property AIIA.Core.Agent.AgentActivation.SessionId : System.String
+property AIIA.Core.Agent.AgentActivation.Source : System.String
+property AIIA.Core.Agent.AgentActivation.TriggerId : System.String
+property AIIA.Core.Agent.AgentCapabilityProfile.Allow : System.Collections.Generic.IList`1[System.String]
+property AIIA.Core.Agent.AgentCapabilityProfile.AllowExternalSideEffects : System.Nullable`1[System.Boolean]
+property AIIA.Core.Agent.AgentCapabilityProfile.AllowStateMutation : System.Boolean
+property AIIA.Core.Agent.AgentCapabilityProfile.AllowedEntityIds : System.Collections.Generic.IList`1[System.String]
+property AIIA.Core.Agent.AgentCapabilityProfile.Deny : System.Collections.Generic.IList`1[System.String]
+property AIIA.Core.Agent.AgentCapabilityProfile.EntityRootId : System.String
+property AIIA.Core.Agent.AgentContentPart.Data : System.Byte[]
+property AIIA.Core.Agent.AgentContentPart.EntityId : System.String
+property AIIA.Core.Agent.AgentContentPart.Json : System.String
+property AIIA.Core.Agent.AgentContentPart.Kind : AIIA.Core.Agent.AgentContentKind
+property AIIA.Core.Agent.AgentContentPart.MimeType : System.String
+property AIIA.Core.Agent.AgentContentPart.Name : System.String
+property AIIA.Core.Agent.AgentContentPart.Text : System.String
+property AIIA.Core.Agent.AgentContext.DroppedCount : System.Int32
+property AIIA.Core.Agent.AgentContext.EstimatedTokens : System.Int32
+property AIIA.Core.Agent.AgentContext.Items : System.Collections.Generic.IList`1[AIIA.Core.Agent.ContextItem]
+property AIIA.Core.Agent.AgentContext.RenderedText : System.String
+property AIIA.Core.Agent.AgentDefinition.AgentId : System.String
+property AIIA.Core.Agent.AgentDefinition.BoundEntity : AIIA.Core.Capabilities.EntityRef
+property AIIA.Core.Agent.AgentDefinition.DisplayName : System.String
+property AIIA.Core.Agent.AgentDefinition.Instructions : System.String
+property AIIA.Core.Agent.AgentDefinition.Profile : AIIA.Core.Agent.AgentCapabilityProfile
+property AIIA.Core.Agent.AgentDefinition.RoleId : System.String
+property AIIA.Core.Agent.AgentDefinition.Scope : AIIA.Core.Agent.AgentBindingScope
+property AIIA.Core.Agent.AgentDefinition.UserId : System.String
+property AIIA.Core.Agent.AgentEvent.CallId : System.String
+property AIIA.Core.Agent.AgentEvent.Content : AIIA.Core.Agent.AgentContentPart
+property AIIA.Core.Agent.AgentEvent.FinishReason : System.String
+property AIIA.Core.Agent.AgentEvent.RunId : System.String
+property AIIA.Core.Agent.AgentEvent.Sequence : System.Int64
+property AIIA.Core.Agent.AgentEvent.SessionId : System.String
+property AIIA.Core.Agent.AgentEvent.Text : System.String
+property AIIA.Core.Agent.AgentEvent.ToolArguments : System.String
+property AIIA.Core.Agent.AgentEvent.ToolName : System.String
+property AIIA.Core.Agent.AgentEvent.Type : AIIA.Core.Agent.AgentEventType
+property AIIA.Core.Agent.AgentEvent.Usage : AIIA.Core.Agent.AgentUsage
+property AIIA.Core.Agent.AgentHost.Count : System.Int32
+property AIIA.Core.Agent.AgentMessage.FromAgentId : System.String
+property AIIA.Core.Agent.AgentMessage.MessageId : System.String
+property AIIA.Core.Agent.AgentMessage.PayloadJson : System.String
+property AIIA.Core.Agent.AgentMessage.TimestampUnixMs : System.Int64
+property AIIA.Core.Agent.AgentMessage.ToAgentId : System.String
+property AIIA.Core.Agent.AgentMessage.Topic : System.String
+property AIIA.Core.Agent.AgentRegistration.Definition : AIIA.Core.Agent.AgentDefinition
+property AIIA.Core.Agent.AgentRegistration.Runtime : AIIA.Core.Agent.IAgentRuntime
+property AIIA.Core.Agent.AgentRequest.AgentId : System.String
+property AIIA.Core.Agent.AgentRequest.BindingScope : System.String
+property AIIA.Core.Agent.AgentRequest.Content : System.Collections.Generic.IList`1[AIIA.Core.Agent.AgentContentPart]
+property AIIA.Core.Agent.AgentRequest.Context : AIIA.Core.Agent.AgentContext
+property AIIA.Core.Agent.AgentRequest.Message : System.String
+property AIIA.Core.Agent.AgentRequest.Policy : AIIA.Core.Agent.AgentRunPolicy
+property AIIA.Core.Agent.AgentRequest.ResponseSchema : AIIA.Core.Agent.AgentResponseSchema
+property AIIA.Core.Agent.AgentRequest.RoleId : System.String
+property AIIA.Core.Agent.AgentRequest.RunId : System.String
+property AIIA.Core.Agent.AgentRequest.SessionId : System.String
+property AIIA.Core.Agent.AgentRequest.TriggerId : System.String
+property AIIA.Core.Agent.AgentResponseSchema.Name : System.String
+property AIIA.Core.Agent.AgentResponseSchema.RequiredProperties : System.Collections.Generic.IList`1[System.String]
+property AIIA.Core.Agent.AgentResponseSchema.SchemaJson : System.String
+property AIIA.Core.Agent.AgentResponseSchema.Strict : System.Boolean
+property AIIA.Core.Agent.AgentResult.AgentId : System.String
+property AIIA.Core.Agent.AgentResult.Content : System.Collections.Generic.IList`1[AIIA.Core.Agent.AgentContentPart]
+property AIIA.Core.Agent.AgentResult.Error : System.String
+property AIIA.Core.Agent.AgentResult.FinishReason : System.String
+property AIIA.Core.Agent.AgentResult.OutputJson : System.String
+property AIIA.Core.Agent.AgentResult.RunId : System.String
+property AIIA.Core.Agent.AgentResult.SessionId : System.String
+property AIIA.Core.Agent.AgentResult.Success : System.Boolean
+property AIIA.Core.Agent.AgentResult.Text : System.String
+property AIIA.Core.Agent.AgentResult.TriggerId : System.String
+property AIIA.Core.Agent.AgentResult.Usage : AIIA.Core.Agent.AgentUsage
+property AIIA.Core.Agent.AgentRunBudget.CurrentTracker : AIIA.Core.Agent.ExecutionBudgetTracker
+property AIIA.Core.Agent.AgentRunBudget.HasCurrent : System.Boolean
+property AIIA.Core.Agent.AgentRunCoordinator.QueuedCount : System.Int32
+property AIIA.Core.Agent.AgentRunPolicy.AllowExternalSideEffects : System.Nullable`1[System.Boolean]
+property AIIA.Core.Agent.AgentRunPolicy.AllowStateMutation : System.Boolean
+property AIIA.Core.Agent.AgentRunPolicy.MaxTokens : System.Int32
+property AIIA.Core.Agent.AgentRunPolicy.MaxToolCalls : System.Int32
+property AIIA.Core.Agent.AgentRunPolicy.MaxWallTimeMilliseconds : System.Int32
+property AIIA.Core.Agent.AgentTrigger.Cooldown : System.TimeSpan
+property AIIA.Core.Agent.AgentTrigger.EventType : System.String
+property AIIA.Core.Agent.AgentTrigger.MaxPerWindow : System.Int32
+property AIIA.Core.Agent.AgentTrigger.Predicate : System.Func`2[AIIA.Core.Agent.ApplicationEvent,System.Boolean]
+property AIIA.Core.Agent.AgentTrigger.PromptTemplate : System.String
+property AIIA.Core.Agent.AgentTrigger.ReadOnly : System.Boolean
+property AIIA.Core.Agent.AgentTrigger.SessionId : System.String
+property AIIA.Core.Agent.AgentTrigger.TriggerId : System.String
+property AIIA.Core.Agent.AgentTrigger.WhenBusy : AIIA.Core.Agent.BusyPolicy
+property AIIA.Core.Agent.AgentTrigger.Window : System.TimeSpan
+property AIIA.Core.Agent.AgentTriggerBinding.Activations : System.Int32
+property AIIA.Core.Agent.AgentTriggerBinding.Suppressed : System.Int32
+property AIIA.Core.Agent.AgentUsage.InputTokens : System.Int32
+property AIIA.Core.Agent.AgentUsage.OutputTokens : System.Int32
+property AIIA.Core.Agent.AgentUsage.TotalTokens : System.Int32
+property AIIA.Core.Agent.ApplicationEvent.EntityId : System.String
+property AIIA.Core.Agent.ApplicationEvent.EventId : System.String
+property AIIA.Core.Agent.ApplicationEvent.PayloadJson : System.String
+property AIIA.Core.Agent.ApplicationEvent.Severity : System.String
+property AIIA.Core.Agent.ApplicationEvent.Source : System.String
+property AIIA.Core.Agent.ApplicationEvent.TimestampUnixMs : System.Int64
+property AIIA.Core.Agent.ApplicationEvent.Type : System.String
+property AIIA.Core.Agent.ApplicationEventFilter.MinimumSeverity : System.String
+property AIIA.Core.Agent.ApplicationEventFilter.Source : System.String
+property AIIA.Core.Agent.ApplicationEventFilter.Type : System.String
+property AIIA.Core.Agent.CallbackVoiceOutput.IsAvailable : System.Boolean
+property AIIA.Core.Agent.ChemistryContextResult.Context : AIIA.Core.Agent.AgentContext
+property AIIA.Core.Agent.ChemistryContextResult.InjectedPrompt : System.String
+property AIIA.Core.Agent.ChemistryContextResult.Result : AIIA.Core.Agent.AgentResult
+property AIIA.Core.Agent.ContextItem.EstimatedChars : System.Int32
+property AIIA.Core.Agent.ContextItem.FreshUntilUtc : System.Nullable`1[System.DateTimeOffset]
+property AIIA.Core.Agent.ContextItem.Json : System.String
+property AIIA.Core.Agent.ContextItem.Key : System.String
+property AIIA.Core.Agent.ContextItem.Priority : System.Int32
+property AIIA.Core.Agent.ContextItem.ProviderId : System.String
+property AIIA.Core.Agent.ContextItem.Type : AIIA.Core.Agent.ContextType
+property AIIA.Core.Agent.ContextRequest.AgentId : System.String
+property AIIA.Core.Agent.ContextRequest.Include : System.Collections.Generic.IList`1[AIIA.Core.Agent.ContextType]
+property AIIA.Core.Agent.ContextRequest.MaxChars : System.Int32
+property AIIA.Core.Agent.ContextRequest.MaxTokens : System.Int32
+property AIIA.Core.Agent.ContextRequest.SessionId : System.String
+property AIIA.Core.Agent.ContextRequest.TriggerId : System.String
+property AIIA.Core.Agent.ContextRequest.UtcNow : System.DateTimeOffset
+property AIIA.Core.Agent.ExecutionBudget.MaxActivations : System.Int32
+property AIIA.Core.Agent.ExecutionBudget.MaxTokens : System.Int32
+property AIIA.Core.Agent.ExecutionBudget.MaxToolCalls : System.Int32
+property AIIA.Core.Agent.ExecutionBudget.MaxWallTime : System.TimeSpan
+property AIIA.Core.Agent.ExecutionBudgetTracker.Activations : System.Int32
+property AIIA.Core.Agent.ExecutionBudgetTracker.Tokens : System.Int32
+property AIIA.Core.Agent.ExecutionBudgetTracker.ToolCalls : System.Int32
+property AIIA.Core.Agent.IAgentMessageBus.DroppedCount : System.Int32
+property AIIA.Core.Agent.IApplicationEventBus.Capacity : System.Int32
+property AIIA.Core.Agent.IApplicationEventBus.DroppedCount : System.Int32
+property AIIA.Core.Agent.IContextProvider.Priority : System.Int32
+property AIIA.Core.Agent.IContextProvider.ProviderId : System.String
+property AIIA.Core.Agent.IVoiceInput.IsAvailable : System.Boolean
+property AIIA.Core.Agent.IVoiceInput.UnavailableReason : System.String
+property AIIA.Core.Agent.IVoiceOutput.IsAvailable : System.Boolean
+property AIIA.Core.Agent.InMemoryAgentMessageBus.DroppedCount : System.Int32
+property AIIA.Core.Agent.InMemoryApplicationEventBus.Capacity : System.Int32
+property AIIA.Core.Agent.InMemoryApplicationEventBus.DroppedCount : System.Int32
+property AIIA.Core.Agent.PushToTalkVoiceInput.IsAvailable : System.Boolean
+property AIIA.Core.Agent.PushToTalkVoiceInput.UnavailableReason : System.String
+property AIIA.Core.Agent.ScenePlanResult.Action : AIIA.Core.Actions.ActionHandle
+property AIIA.Core.Agent.ScenePlanResult.Applied : System.Boolean
+property AIIA.Core.Agent.ScenePlanResult.Plan : AIIA.Core.Agent.AgentResult
+property AIIA.Core.Agent.ScenePlanResult.Reason : System.String
+property AIIA.Core.Agent.ScenePlanResult.Undone : System.Boolean
+property AIIA.Core.Agent.ScenePlanResult.World : AIIA.Core.Agent.ScenePlanWorld
+property AIIA.Core.Agent.ScriptedAgentRuntime.AgentId : System.String
+property AIIA.Core.Agent.ScriptedAgentRuntime.ObservedRequests : System.Collections.Generic.IList`1[AIIA.Core.Agent.AgentRequest]
+property AIIA.Core.Agent.ScriptedChatClient.ObservedRequests : System.Collections.Generic.IList`1[AIIA.Core.Agent.AgentRequest]
+property AIIA.Core.Agent.ScriptedTurn.Error : System.String
+property AIIA.Core.Agent.ScriptedTurn.Fail : System.Boolean
+property AIIA.Core.Agent.ScriptedTurn.FinishReason : System.String
+property AIIA.Core.Agent.ScriptedTurn.Match : System.Func`2[AIIA.Core.Agent.AgentRequest,System.Boolean]
+property AIIA.Core.Agent.ScriptedTurn.OutputJson : System.String
+property AIIA.Core.Agent.ScriptedTurn.Text : System.String
+property AIIA.Core.Agent.ScriptedTurn.ToolArguments : System.String
+property AIIA.Core.Agent.ScriptedTurn.ToolName : System.String
+property AIIA.Core.Agent.ScriptedTurn.TotalTokens : System.Int32
+property AIIA.Core.Agent.TriggerDecision.Activation : AIIA.Core.Agent.AgentActivation
+property AIIA.Core.Agent.TriggerDecision.Admit : System.Boolean
+property AIIA.Core.Agent.TriggerDecision.Queued : System.Boolean
+property AIIA.Core.Agent.TriggerDecision.Reason : System.String
+property AIIA.Core.Agent.VoiceTurnResult.Result : AIIA.Core.Agent.AgentResult
+property AIIA.Core.Agent.VoiceTurnResult.SpokenText : System.String
+property AIIA.Core.Agent.VoiceTurnResult.Transcript : System.String
+property AIIA.Core.Capabilities.CapabilityAddress.CapabilityId : System.String
+property AIIA.Core.Capabilities.CapabilityAddress.DeviceId : System.String
+property AIIA.Core.Capabilities.CapabilityApprovalRequest.ApprovalId : System.String
+property AIIA.Core.Capabilities.CapabilityApprovalRequest.Descriptor : AIIA.Core.Capabilities.CapabilityDescriptor
+property AIIA.Core.Capabilities.CapabilityApprovalRequest.Reason : System.String
+property AIIA.Core.Capabilities.CapabilityApprovalRequest.Request : AIIA.Core.Capabilities.CapabilityRequest
+property AIIA.Core.Capabilities.CapabilityCallContext.AgentId : System.String
+property AIIA.Core.Capabilities.CapabilityCallContext.AllowExternalSideEffects : System.Boolean
+property AIIA.Core.Capabilities.CapabilityCallContext.AllowStateMutation : System.Boolean
+property AIIA.Core.Capabilities.CapabilityCallContext.BindingScope : System.String
+property AIIA.Core.Capabilities.CapabilityCallContext.Entity : AIIA.Core.Capabilities.EntityRef
+property AIIA.Core.Capabilities.CapabilityCallContext.IsAuthenticated : System.Boolean
+property AIIA.Core.Capabilities.CapabilityCallContext.Origin : AIIA.Core.Capabilities.CapabilityOrigin
+property AIIA.Core.Capabilities.CapabilityCallContext.PrincipalId : System.String
+property AIIA.Core.Capabilities.CapabilityCallContext.RoleId : System.String
+property AIIA.Core.Capabilities.CapabilityCallContext.SessionId : System.String
+property AIIA.Core.Capabilities.CapabilityDescriptor.Affinity : AIIA.Core.Capabilities.ExecutionAffinity
+property AIIA.Core.Capabilities.CapabilityDescriptor.Description : System.String
+property AIIA.Core.Capabilities.CapabilityDescriptor.DeviceId : System.String
+property AIIA.Core.Capabilities.CapabilityDescriptor.Effect : AIIA.Core.Capabilities.CapabilityEffect
+property AIIA.Core.Capabilities.CapabilityDescriptor.Id : System.String
+property AIIA.Core.Capabilities.CapabilityDescriptor.InputSchema : System.String
+property AIIA.Core.Capabilities.CapabilityDescriptor.OutputSchema : System.String
+property AIIA.Core.Capabilities.CapabilityDescriptor.ProviderId : System.String
+property AIIA.Core.Capabilities.CapabilityDescriptor.Version : System.String
+property AIIA.Core.Capabilities.CapabilityInterceptContext.CallContext : AIIA.Core.Capabilities.CapabilityCallContext
+property AIIA.Core.Capabilities.CapabilityInterceptContext.Descriptor : AIIA.Core.Capabilities.CapabilityDescriptor
+property AIIA.Core.Capabilities.CapabilityInterceptContext.IsDiscovery : System.Boolean
+property AIIA.Core.Capabilities.CapabilityInterceptContext.Request : AIIA.Core.Capabilities.CapabilityRequest
+property AIIA.Core.Capabilities.CapabilityInterceptDecision.Kind : AIIA.Core.Capabilities.CapabilityInterceptKind
+property AIIA.Core.Capabilities.CapabilityInterceptDecision.Reason : System.String
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.AgentId : System.String
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.ArgumentsJson : System.String
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.CapabilityId : System.String
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.Decision : System.String
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.DecisionReason : System.String
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.DurationMilliseconds : System.Int64
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.ErrorCode : System.String
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.OutputJson : System.String
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.PrincipalId : System.String
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.RequestId : System.String
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.SessionId : System.String
+property AIIA.Core.Capabilities.CapabilityInvocationRecord.Success : System.Boolean
+property AIIA.Core.Capabilities.CapabilityPolicyDecision.IsAllowed : System.Boolean
+property AIIA.Core.Capabilities.CapabilityPolicyDecision.Reason : System.String
+property AIIA.Core.Capabilities.CapabilityRequest.ArgumentsJson : System.String
+property AIIA.Core.Capabilities.CapabilityRequest.Context : AIIA.Core.Capabilities.CapabilityCallContext
+property AIIA.Core.Capabilities.CapabilityRequest.Id : System.String
+property AIIA.Core.Capabilities.CapabilityRequest.IdempotencyKey : System.String
+property AIIA.Core.Capabilities.CapabilityRequest.RequestId : System.String
+property AIIA.Core.Capabilities.CapabilityRequest.Target : System.String
+property AIIA.Core.Capabilities.CapabilityRequest.TimeoutMilliseconds : System.Int32
+property AIIA.Core.Capabilities.CapabilityResult.ErrorCode : System.String
+property AIIA.Core.Capabilities.CapabilityResult.ErrorMessage : System.String
+property AIIA.Core.Capabilities.CapabilityResult.Outcome : System.Nullable`1[AIIA.Core.Capabilities.CapabilityOutcome]
+property AIIA.Core.Capabilities.CapabilityResult.OutputJson : System.String
+property AIIA.Core.Capabilities.CapabilityResult.Success : System.Boolean
+property AIIA.Core.Capabilities.CapabilityResultCache.Count : System.Int32
+property AIIA.Core.Capabilities.EntityRef.DeviceId : System.String
+property AIIA.Core.Capabilities.EntityRef.EntityId : System.String
+property AIIA.Core.Capabilities.EntityRef.IncarnationId : System.String
+property AIIA.Core.Capabilities.EntityRef.RootId : System.String
+property AIIA.Core.Capabilities.EntityRef.SceneId : System.String
+property AIIA.Core.Capabilities.MainThreadWorkQueue.IsAccepting : System.Boolean
+property AIIA.Core.Capabilities.MainThreadWorkQueue.MaxQueuedOperations : System.Int32
+property AIIA.Core.Capabilities.MainThreadWorkQueue.MaxRunningOperations : System.Int32
+property AIIA.Core.Capabilities.MainThreadWorkQueue.QueuedCount : System.Int32
+property AIIA.Core.Capabilities.MainThreadWorkQueue.RunningCount : System.Int32
+property AIIA.Core.Connectivity.HttpRemoteCapabilityConnection.RequestTimeout : System.TimeSpan
+property AIIA.Core.Connectivity.IRemoteCapabilityClock.UtcNow : System.DateTimeOffset
+property AIIA.Core.Connectivity.IRemoteCapabilityWireCodec.MediaType : System.String
+property AIIA.Core.Connectivity.JsonCapabilityWireCodec.MediaType : System.String
+property AIIA.Core.Connectivity.RemoteCapabilityProvider.AppliedDiscoveryGeneration : System.Int32
+property AIIA.Core.Connectivity.RemoteCapabilityProvider.CachedDiscoveryScopeCount : System.Int32
+property AIIA.Core.Connectivity.RemoteCapabilityProvider.DiscoveryGeneration : System.Int32
+property AIIA.Core.Connectivity.RemoteCapabilityProvider.IsDiscoveryStale : System.Boolean
+property AIIA.Core.Connectivity.RemoteCapabilityProvider.LastRefreshSucceeded : System.Boolean
+property AIIA.Core.Connectivity.RemoteCapabilityProvider.LastSuccessfulRefreshUtc : System.Nullable`1[System.DateTimeOffset]
+property AIIA.Core.Perception.ControllerRay.DirectionX : System.Single
+property AIIA.Core.Perception.ControllerRay.DirectionY : System.Single
+property AIIA.Core.Perception.ControllerRay.DirectionZ : System.Single
+property AIIA.Core.Perception.ControllerRay.MaxDistance : System.Single
+property AIIA.Core.Perception.ControllerRay.OriginX : System.Single
+property AIIA.Core.Perception.ControllerRay.OriginY : System.Single
+property AIIA.Core.Perception.ControllerRay.OriginZ : System.Single
+property AIIA.Core.Perception.IPerceptionSource.IsAvailable : System.Boolean
+property AIIA.Core.Perception.IPerceptionSource.MaxBytes : System.Int32
+property AIIA.Core.Perception.IPerceptionSource.Modality : AIIA.Core.Perception.PerceptionModality
+property AIIA.Core.Perception.IPerceptionSource.SourceId : System.String
+property AIIA.Core.Perception.IPerceptionSource.UnavailableReason : System.String
+property AIIA.Core.Perception.PerceptionFrame.CapturedUtc : System.DateTimeOffset
+property AIIA.Core.Perception.PerceptionFrame.Data : System.Byte[]
+property AIIA.Core.Perception.PerceptionFrame.EntityId : System.String
+property AIIA.Core.Perception.PerceptionFrame.Json : System.String
+property AIIA.Core.Perception.PerceptionFrame.MimeType : System.String
+property AIIA.Core.Perception.PerceptionFrame.Modality : AIIA.Core.Perception.PerceptionModality
+property AIIA.Core.Perception.PerceptionFrame.SourceId : System.String
+property AIIA.Core.Perception.PerceptionFrame.Text : System.String
+property AIIA.Core.Perception.PointableEntity.CenterX : System.Single
+property AIIA.Core.Perception.PointableEntity.CenterY : System.Single
+property AIIA.Core.Perception.PointableEntity.CenterZ : System.Single
+property AIIA.Core.Perception.PointableEntity.Entity : AIIA.Core.Capabilities.EntityRef
+property AIIA.Core.Perception.PointableEntity.Radius : System.Single
+property AIIA.Core.Perception.UnavailablePerceptionSource.IsAvailable : System.Boolean
+property AIIA.Core.Perception.UnavailablePerceptionSource.MaxBytes : System.Int32
+property AIIA.Core.Perception.UnavailablePerceptionSource.Modality : AIIA.Core.Perception.PerceptionModality
+property AIIA.Core.Perception.UnavailablePerceptionSource.SourceId : System.String
+property AIIA.Core.Perception.UnavailablePerceptionSource.UnavailableReason : System.String
+property AIIA.Core.Platform.IConnectionFactory.CanConnect : System.Boolean
+property AIIA.Core.Platform.IConnectionFactory.CanListen : System.Boolean
+property AIIA.Core.Platform.IPlatformCapabilities.SupportsBackgroundThreads : System.Boolean
+property AIIA.Core.Platform.IPlatformCapabilities.SupportsFileSystem : System.Boolean
+property AIIA.Core.Platform.IPlatformCapabilities.SupportsInboundHosting : System.Boolean
+property AIIA.Core.Platform.IPlatformCapabilities.SupportsOutboundConnections : System.Boolean
+property AIIA.Core.Platform.IPlatformServices.Capabilities : AIIA.Core.Platform.IPlatformCapabilities
+property AIIA.Core.Platform.IPlatformServices.Connections : AIIA.Core.Platform.IConnectionFactory
+property AIIA.Core.Platform.IPlatformServices.Credentials : AIIA.Core.Platform.ICredentialProvider
+property AIIA.Core.Platform.IPlatformServices.Scheduler : AIIA.Core.Execution.IExecutionScheduler
+property AIIA.Core.Platform.IPlatformServices.Storage : AIIA.Core.Platform.IStorageProvider
+property AIIA.Core.Scenes.EntityIdentity.DeviceId : System.String
+property AIIA.Core.Scenes.EntityIdentity.EntityId : System.String
+property AIIA.Core.Scenes.EntityIdentity.IsPersistent : System.Boolean
+property AIIA.Core.Scenes.EntityIdentity.SceneId : System.String
+property AIIA.Core.Scenes.EntityIdentity.SceneIncarnationId : System.String
+property AIIA.Core.Scenes.SceneChange.DataJson : System.String
+property AIIA.Core.Scenes.SceneChange.EntityId : System.String
+property AIIA.Core.Scenes.SceneChange.Operation : System.String
+property AIIA.Core.Scenes.SceneChange.Revision : System.Int64
+property AIIA.Core.Scenes.SceneDelta.Changes : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Scenes.SceneChange]
+property AIIA.Core.Scenes.SceneDelta.DeviceId : System.String
+property AIIA.Core.Scenes.SceneDelta.EndRevision : System.Int64
+property AIIA.Core.Scenes.SceneDelta.Revision : System.Int64
+property AIIA.Core.Scenes.SceneDelta.SceneId : System.String
+property AIIA.Core.Scenes.SceneDelta.SceneIncarnationId : System.String
+property AIIA.Core.Scenes.SceneDelta.SnapshotRequired : System.Boolean
+property AIIA.Core.Scenes.SceneDelta.StartRevision : System.Int64
+property AIIA.Core.Scenes.SceneRecoveryResult.Changes : System.Collections.Generic.IReadOnlyList`1[AIIA.Core.Scenes.SceneChange]
+property AIIA.Core.Scenes.SceneRecoveryResult.DeviceId : System.String
+property AIIA.Core.Scenes.SceneRecoveryResult.EndRevision : System.Int64
+property AIIA.Core.Scenes.SceneRecoveryResult.Issue : AIIA.Core.Scenes.SceneRecoveryIssue
+property AIIA.Core.Scenes.SceneRecoveryResult.Revision : System.Int64
+property AIIA.Core.Scenes.SceneRecoveryResult.SceneId : System.String
+property AIIA.Core.Scenes.SceneRecoveryResult.SceneIncarnationId : System.String
+property AIIA.Core.Scenes.SceneRecoveryResult.SnapshotRequired : System.Boolean
+property AIIA.Core.Scenes.SceneRecoveryResult.StartRevision : System.Int64
+property AIIA.Core.Scenes.SceneRevisionCursor.DeviceId : System.String
+property AIIA.Core.Scenes.SceneRevisionCursor.Revision : System.Int64
+property AIIA.Core.Scenes.SceneRevisionCursor.SceneId : System.String
+property AIIA.Core.Scenes.SceneRevisionCursor.SceneIncarnationId : System.String
+property AIIA.Core.Scenes.SceneRevisionLog.Revision : System.Int64
+property AIIA.Core.Scenes.SceneSnapshot.DataJson : System.String
+property AIIA.Core.Scenes.SceneSnapshot.DeviceId : System.String
+property AIIA.Core.Scenes.SceneSnapshot.Revision : System.Int64
+property AIIA.Core.Scenes.SceneSnapshot.SceneId : System.String
+property AIIA.Core.Scenes.SceneSnapshot.SceneIncarnationId : System.String
+type class AIIA.Core.Actions.ActionExecutionContext
+type class AIIA.Core.Actions.ActionHandle
+type class AIIA.Core.Actions.ActionProgress
+type class AIIA.Core.Actions.ActionRuntime
+type class AIIA.Core.Actions.InstanceActionCatalog
+type class AIIA.Core.Actions.InstanceActionRegistration
+type class AIIA.Core.Actions.NavigationAction
+type class AIIA.Core.Agent.AgentActivation
+type class AIIA.Core.Agent.AgentCapabilityProfile
+type class AIIA.Core.Agent.AgentContentPart
+type class AIIA.Core.Agent.AgentContentRenderer
+type class AIIA.Core.Agent.AgentContext
+type class AIIA.Core.Agent.AgentDefinition
+type class AIIA.Core.Agent.AgentEvent
+type class AIIA.Core.Agent.AgentHost
+type class AIIA.Core.Agent.AgentMessage
+type class AIIA.Core.Agent.AgentRegistration
+type class AIIA.Core.Agent.AgentRequest
+type class AIIA.Core.Agent.AgentResponseSchema
+type class AIIA.Core.Agent.AgentResult
+type class AIIA.Core.Agent.AgentRunBudget
+type class AIIA.Core.Agent.AgentRunCoordinator
+type class AIIA.Core.Agent.AgentRunPolicy
+type class AIIA.Core.Agent.AgentTrigger
+type class AIIA.Core.Agent.AgentTriggerBinding
+type class AIIA.Core.Agent.AgentTurnComposer
+type class AIIA.Core.Agent.AgentUsage
+type class AIIA.Core.Agent.ApplicationEvent
+type class AIIA.Core.Agent.ApplicationEventFilter
+type class AIIA.Core.Agent.CallbackVoiceOutput
+type class AIIA.Core.Agent.ChemistryContextResult
+type class AIIA.Core.Agent.ContextAssembler
+type class AIIA.Core.Agent.ContextItem
+type class AIIA.Core.Agent.ContextRequest
+type class AIIA.Core.Agent.ExecutionBudget
+type class AIIA.Core.Agent.ExecutionBudgetTracker
+type class AIIA.Core.Agent.InMemoryAgentMessageBus
+type class AIIA.Core.Agent.InMemoryApplicationEventBus
+type class AIIA.Core.Agent.PushToTalkVoiceInput
+type class AIIA.Core.Agent.ReferenceScenarios
+type class AIIA.Core.Agent.ScenePlanResult
+type class AIIA.Core.Agent.ScenePlanWorld
+type class AIIA.Core.Agent.ScriptedAgentRuntime
+type class AIIA.Core.Agent.ScriptedChatClient
+type class AIIA.Core.Agent.ScriptedTurn
+type class AIIA.Core.Agent.StructuredOutput
+type class AIIA.Core.Agent.TriggerDecision
+type class AIIA.Core.Agent.VoiceTurn
+type class AIIA.Core.Agent.VoiceTurnResult
+type class AIIA.Core.Capabilities.CapabilityApprovalRequest
+type class AIIA.Core.Capabilities.CapabilityCallContext
+type class AIIA.Core.Capabilities.CapabilityDescriptor
+type class AIIA.Core.Capabilities.CapabilityErrorCodes
+type class AIIA.Core.Capabilities.CapabilityInterceptContext
+type class AIIA.Core.Capabilities.CapabilityInterceptDecision
+type class AIIA.Core.Capabilities.CapabilityInterceptor
+type class AIIA.Core.Capabilities.CapabilityInvocationRecord
+type class AIIA.Core.Capabilities.CapabilityRequest
+type class AIIA.Core.Capabilities.CapabilityResult
+type class AIIA.Core.Capabilities.CapabilityResultCache
+type class AIIA.Core.Capabilities.CapabilityRuntime
+type class AIIA.Core.Capabilities.DefaultCapabilityExecutionPolicy
+type class AIIA.Core.Capabilities.EntityRef
+type class AIIA.Core.Capabilities.HighRiskMutation
+type class AIIA.Core.Capabilities.MainThreadWorkQueue
+type class AIIA.Core.Connectivity.HttpRemoteCapabilityConnection
+type class AIIA.Core.Connectivity.JsonCapabilityWireCodec
+type class AIIA.Core.Connectivity.ReferenceCapabilityGateway
+type class AIIA.Core.Connectivity.RemoteCapabilityProvider
+type class AIIA.Core.Execution.DirectExecutionScheduler
+type class AIIA.Core.Perception.ControllerPointResolver
+type class AIIA.Core.Perception.ControllerRay
+type class AIIA.Core.Perception.PerceptionContent
+type class AIIA.Core.Perception.PerceptionFrame
+type class AIIA.Core.Perception.PointableEntity
+type class AIIA.Core.Perception.UnavailablePerceptionSource
+type class AIIA.Core.Platform.EnvironmentCredentialProvider
+type class AIIA.Core.Scenes.EntityIdentity
+type class AIIA.Core.Scenes.SceneChange
+type class AIIA.Core.Scenes.SceneDelta
+type class AIIA.Core.Scenes.SceneRecoveryResult
+type class AIIA.Core.Scenes.SceneRevisionCursor
+type class AIIA.Core.Scenes.SceneRevisionLog
+type class AIIA.Core.Scenes.SceneSnapshot
+type class AIIA.Core.Scenes.SceneSnapshotDeltaJoin
+type enum AIIA.Core.Actions.ActionState
+type enum AIIA.Core.Agent.AgentBindingScope
+type enum AIIA.Core.Agent.AgentContentKind
+type enum AIIA.Core.Agent.AgentEventType
+type enum AIIA.Core.Agent.BusyPolicy
+type enum AIIA.Core.Agent.ContextType
+type enum AIIA.Core.Capabilities.CapabilityEffect
+type enum AIIA.Core.Capabilities.CapabilityInterceptKind
+type enum AIIA.Core.Capabilities.CapabilityOrigin
+type enum AIIA.Core.Capabilities.CapabilityOutcome
+type enum AIIA.Core.Capabilities.ExecutionAffinity
+type enum AIIA.Core.Perception.PerceptionModality
+type enum AIIA.Core.Scenes.SceneRecoveryIssue
+type interface AIIA.Core.Agent.IAgentMessageBus
+type interface AIIA.Core.Agent.IAgentRuntime
+type interface AIIA.Core.Agent.IApplicationEventBus
+type interface AIIA.Core.Agent.IContextProvider
+type interface AIIA.Core.Agent.IVoiceInput
+type interface AIIA.Core.Agent.IVoiceOutput
+type interface AIIA.Core.Capabilities.IApprovalProvider
+type interface AIIA.Core.Capabilities.ICapabilityContextAwareProvider
+type interface AIIA.Core.Capabilities.ICapabilityExecutionPolicy
+type interface AIIA.Core.Capabilities.ICapabilityInterceptor
+type interface AIIA.Core.Capabilities.ICapabilityMissingReason
+type interface AIIA.Core.Capabilities.ICapabilityProvider
+type interface AIIA.Core.Capabilities.ICapabilityResultCache
+type interface AIIA.Core.Capabilities.ICapabilityRetryPolicy
+type interface AIIA.Core.Capabilities.IRefreshableCapabilityProvider
+type interface AIIA.Core.Connectivity.IRemoteCapabilityClock
+type interface AIIA.Core.Connectivity.IRemoteCapabilityConnection
+type interface AIIA.Core.Connectivity.IRemoteCapabilityConnectionResolver
+type interface AIIA.Core.Connectivity.IRemoteCapabilityContextProvider
+type interface AIIA.Core.Connectivity.IRemoteCapabilityWireCodec
+type interface AIIA.Core.Execution.IExecutionScheduler
+type interface AIIA.Core.Perception.IPerceptionSource
+type interface AIIA.Core.Platform.IConnectionFactory
+type interface AIIA.Core.Platform.ICredentialProvider
+type interface AIIA.Core.Platform.IPlatformCapabilities
+type interface AIIA.Core.Platform.IPlatformServices
+type interface AIIA.Core.Platform.IStorageProvider
+type struct AIIA.Core.Capabilities.CapabilityAddress
+type struct AIIA.Core.Capabilities.CapabilityPolicyDecision

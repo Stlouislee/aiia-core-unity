@@ -1,0 +1,6 @@
+{
+  "name": "LiveLink.MultiAgent",
+  "references": ["LiveLink", "LiveLink.AgentRuntime", "AIIA.Core"],
+  "autoReferenced": true,
+  "noEngineReferences": false
+}
